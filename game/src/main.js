@@ -4,7 +4,7 @@
 // chapter quest road, swing your lantern at moss sprites, and detour for
 // glowshards, vista postcards, hidden curios and places no map names.
 
-import { WORLD, TOWNS, PEOPLE, QUESTS, BEACONS, CHECKPOINTS, VISTAS, personHome } from './world-data.js';
+import { WORLD, TOWNS, PEOPLE, QUESTS, BEACONS, CHECKPOINTS, VISTAS, ROADS, personHome } from './world-data.js';
 import { buildWorld, biomeAt, isWater, roadDistance, BRIDGES } from './world-gen.js';
 import { drawWorld, screenToWorld } from './render.js';
 import { drawHud } from './hud.js';
@@ -1405,6 +1405,16 @@ function runSelfTest() {
   // Bridges carry the road over water; beside them the water still blocks.
   check('bridges-walkable', BRIDGES.every((b) => !isWater(b.x, b.y)
     && isWater(b.x - Math.sin(b.angle) * 150, b.y + Math.cos(b.angle) * 150)));
+  // Every sampled point on every road is walkable ground, causeways
+  // included — a drawn road never hides an air wall.
+  check('roads-walkable', ROADS.every((road) => road.every(([x, y], i) => {
+    if (i === 0) return !isWater(x, y);
+    const [ax, ay] = road[i - 1];
+    for (let s = 0; s <= 20; s++) {
+      if (isWater(ax + (x - ax) * s / 20, ay + (y - ay) * s / 20)) return false;
+    }
+    return true;
+  })));
   check('music-modes', ValeAudio.modeFor('vale', 1) === 'vale-day'
     && ValeAudio.modeFor('vale', 0) === 'vale-night'
     && ValeAudio.modeFor('heaven', 0) === 'heaven'

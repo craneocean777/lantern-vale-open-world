@@ -62,6 +62,9 @@ export function roadDistance(x, y) {
 }
 
 export function isWater(x, y) {
+  // Roads that cross water run on stone causeways (painted as such), so
+  // the road you see is always the road you can walk — no air walls.
+  if (roadDistance(x, y) < 56) return false;
   const lakeNorm = ((x - LAKE.x) / LAKE.rx) ** 2 + ((y - LAKE.y) / LAKE.ry) ** 2;
   if (lakeNorm < 1) {
     if (onBridge(x, y)) return false;
@@ -139,6 +142,7 @@ function paintTerrain(rng) {
   }
 
   paintRiverAndLake(ctx);
+  paintCauseways(ctx);
   paintRoads(ctx);
   paintTownPlazas(ctx);
   paintBridges(ctx);
@@ -209,6 +213,39 @@ function paintRiverAndLake(ctx) {
   ctx.beginPath();
   ctx.ellipse(LAKE_ISLE.x, LAKE_ISLE.y, LAKE_ISLE.r, LAKE_ISLE.r * 0.78, 0, 0, Math.PI * 2);
   ctx.fill();
+}
+
+// Stone causeways under every stretch of road that crosses water, with a
+// pale stone rim, so a road over the lake reads as built ground.
+function paintCauseways(ctx) {
+  const rawWater = (x, y) => {
+    const lakeNorm = ((x - LAKE.x) / LAKE.rx) ** 2 + ((y - LAKE.y) / LAKE.ry) ** 2;
+    if (lakeNorm < 1.04) return true;
+    for (let i = 0; i < RIVER.length - 1; i++) {
+      if (distanceToSegment(x, y, RIVER[i][0], RIVER[i][1], RIVER[i + 1][0], RIVER[i + 1][1]) < 62) return true;
+    }
+    return false;
+  };
+  for (const road of ROADS) {
+    for (let i = 0; i < road.length - 1; i++) {
+      const [ax, ay] = road[i];
+      const [bx, by] = road[i + 1];
+      const steps = Math.ceil(Math.hypot(bx - ax, by - ay) / 26);
+      for (let s = 0; s <= steps; s++) {
+        const x = ax + (bx - ax) * (s / steps);
+        const y = ay + (by - ay) * (s / steps);
+        if (!rawWater(x, y)) continue;
+        ctx.fillStyle = '#7e858c';
+        ctx.beginPath();
+        ctx.ellipse(x, y + 5, 66, 58, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#99a0a6';
+        ctx.beginPath();
+        ctx.ellipse(x, y, 62, 54, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
 }
 
 function paintRoads(ctx) {
