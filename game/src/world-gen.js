@@ -312,6 +312,19 @@ function paintRiverAndLake(ctx, rng) {
     ctx.stroke();
   }
   ctx.globalAlpha = 1;
+  // Where the water comes from and where it goes: a hill stream feeds
+  // Veil Falls from the north, and Mirror Lake drains east to the vale edge.
+  const creek = (pts, width) => {
+    for (const [colour, wdt] of [['#e0cd96', width + 26], ['#79bccf', width + 8], ['#478fb2', width]]) {
+      ctx.strokeStyle = colour;
+      ctx.lineWidth = wdt;
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+      ctx.stroke();
+    }
+  };
+  creek([[2280, 60], [2310, 220], [2290, 380], [2330, 500], [2350, 580]], 34);
+  creek([[4120, 2380], [4480, 2520], [4920, 2620], [5480, 2760], [6100, 2920], [6420, 3000]], 40);
   // The hidden isle and its stepping stones, painted over the water.
   for (const stone of STEPPING_STONES) {
     ctx.fillStyle = 'rgba(30,70,90,0.35)';

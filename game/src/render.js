@@ -85,7 +85,19 @@ export function drawWorld(ctx, state, world, view) {
     standing.push({ y: post.y, draw: () => drawLanternPost(ctx, post, state, view) });
   }
   for (const npc of state.npcs) {
-    standing.push({ y: npc.y, draw: () => drawPerson(ctx, npc, state, view, false) });
+    standing.push({ y: npc.y, draw: () => {
+      drawPerson(ctx, npc, state, view, false);
+      if (npc.asleep) {
+        const p = worldToScreen(view, npc.x, npc.y);
+        const bob = Math.sin(state.time * 1.6 + npc.phase) * 4;
+        ctx.fillStyle = 'rgba(220,232,255,0.9)';
+        ctx.font = `700 ${17 * view.zoom}px Georgia, serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('z', p.x + 20 * view.zoom, p.y - (62 + bob) * view.zoom);
+        ctx.font = `700 ${23 * view.zoom}px Georgia, serif`;
+        ctx.fillText('Z', p.x + 32 * view.zoom, p.y - (80 + bob) * view.zoom);
+      }
+    } });
   }
   for (const sprite of state.sprites) {
     if (sprite.dispersed) continue;
@@ -95,6 +107,7 @@ export function drawWorld(ctx, state, world, view) {
     standing.push({ y: state.cart.y, draw: () => drawCart(ctx, state.cart, state, view, false) });
   }
   standing.push({ y: state.player.y, draw: () => drawPlayer(ctx, state, view) });
+  standing.push({ y: 3690, draw: () => drawMarketStall(ctx, state, view) });
   standing.sort((a, b) => a.y - b.y);
   for (const item of standing) item.draw();
 
@@ -1422,6 +1435,42 @@ function drawLandmark(ctx, landmark, state, view) {
     }
   }
   drawNameLabel(ctx, landmark.name, p.x, p.y + 78 * s, s, 0.92);
+}
+
+function drawMarketStall(ctx, state, view) {
+  const p = worldToScreen(view, 1245, 3690);
+  const s = view.zoom;
+  if (p.x < -220 || p.y < -220 || p.x > view.width + 220 || p.y > view.height + 220) return;
+  shadowEllipse(ctx, p.x + 10 * s, p.y + 34 * s, 78 * s, 16 * s, 0.3);
+  // Counter with honey jars and tonic bottles.
+  ctx.fillStyle = '#8a6238';
+  ctx.fillRect(p.x - 62 * s, p.y - 6 * s, 124 * s, 40 * s);
+  ctx.fillStyle = '#a87c48';
+  ctx.fillRect(p.x - 68 * s, p.y - 14 * s, 136 * s, 12 * s);
+  for (let i = 0; i < 5; i++) {
+    const jx = p.x + (-46 + i * 23) * s;
+    ctx.fillStyle = i % 2 ? '#e8a33d' : '#c96f2e';
+    ctx.beginPath();
+    ctx.roundRect(jx - 8 * s, p.y - 34 * s, 16 * s, 20 * s, 5 * s);
+    ctx.fill();
+    ctx.fillStyle = '#6e5133';
+    ctx.fillRect(jx - 6 * s, p.y - 39 * s, 12 * s, 6 * s);
+  }
+  // Striped awning on posts.
+  ctx.fillStyle = '#6e5133';
+  ctx.fillRect(p.x - 66 * s, p.y - 86 * s, 7 * s, 76 * s);
+  ctx.fillRect(p.x + 59 * s, p.y - 86 * s, 7 * s, 76 * s);
+  for (let i = 0; i < 6; i++) {
+    ctx.fillStyle = i % 2 ? '#fdf3d8' : '#c65b4a';
+    ctx.beginPath();
+    const x0 = p.x + (-78 + i * 26) * s;
+    ctx.moveTo(x0, p.y - 64 * s);
+    ctx.lineTo(x0 + 13 * s, p.y - 92 * s);
+    ctx.lineTo(x0 + 26 * s, p.y - 64 * s);
+    ctx.closePath();
+    ctx.fill();
+  }
+  drawNameLabel(ctx, '🍯 Market stall', p.x, p.y + 56 * s, s, 0.92);
 }
 
 function drawTownSigns(ctx, view, rect) {

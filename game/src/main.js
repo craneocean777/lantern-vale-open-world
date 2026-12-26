@@ -684,9 +684,29 @@ function interact() {
     enterRealm('hell');
     return;
   }
+  if (Math.hypot(1245 - state.player.x, 3690 - state.player.y) < 110 && !nearestNpc()) {
+    state.prompt = 'E — Market stall: honey tonic, 30 coins 🍯';
+    return;
+  }
   const npc = nearestNpc();
   if (npc) {
     talkTo(npc);
+    return;
+  }
+  if (Math.hypot(1245 - state.player.x, 3690 - state.player.y) < 110) {
+    // Emberbrook market stall: coins finally have somewhere to go.
+    if (state.player.hearts >= state.player.maxHearts) {
+      showToast('🍯 Honey tonic 30 coins — but you are already hale and hearty.');
+    } else if (state.coins >= 30) {
+      state.coins -= 30;
+      state.player.hearts = state.player.maxHearts;
+      audio.pickup();
+      showToast('🍯 Honey tonic bought for 30 coins. Hearts restored!');
+      burst(state.player.x, state.player.y - 40, '#ffb84d', 18, 110);
+      saveGame();
+    } else {
+      showToast(`🍯 Honey tonic costs 30 coins — you have ${state.coins}. Moss sprites drop coins!`);
+    }
     return;
   }
   for (const beacon of BEACONS) {
@@ -770,8 +790,15 @@ function updateNpcs(dt) {
       npc.facing = state.player.x >= npc.x ? 1 : -1;
       continue;
     }
+    // People keep hours: home to sleep at night, under the eaves in rain.
+    const night = state.clockHours >= 22 || state.clockHours < 6;
+    const sheltering = night || state.weather === 'rain';
+    npc.asleep = night && Math.hypot(npc.x - npc.homeX, npc.y - npc.homeY) < 24;
     npc.wanderTimer -= dt;
-    if (npc.wanderTimer <= 0) {
+    if (sheltering) {
+      npc.targetX = npc.homeX;
+      npc.targetY = npc.homeY;
+    } else if (npc.wanderTimer <= 0) {
       npc.wanderTimer = 2.4 + Math.random() * 3.4;
       npc.targetX = npc.homeX + (Math.random() - 0.5) * 260;
       npc.targetY = npc.homeY + (Math.random() - 0.5) * 190;
