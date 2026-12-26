@@ -145,6 +145,9 @@ function openDialogue(name, text, onClose = null, focus = null) {
   if (focus) {
     // Cinematic beat: glide in and frame hero + speaker together,
     // then the textbox arrives once the camera has settled.
+    state.dialogueNpc = focus;
+    focus.moving = false;
+    focus.facing = state.player.x >= focus.x ? 1 : -1;
     state.dialogueCam = {
       x: (state.player.x + focus.x) / 2,
       y: (state.player.y + focus.y) / 2 - 30,
@@ -164,6 +167,7 @@ function closeDialogue() {
   const dialogue = state.dialogue;
   state.dialogue = null;
   state.dialogueCam = null;
+  state.dialogueNpc = null;
   document.getElementById('dialogue').hidden = true;
   if (dialogue && dialogue.onClose) dialogue.onClose();
 }
@@ -759,6 +763,12 @@ function updatePrompt() {
 
 function updateNpcs(dt) {
   for (const npc of state.npcs) {
+    // Mid-conversation: stand still and face the hero, like a person.
+    if (state.dialogueNpc === npc) {
+      npc.moving = false;
+      npc.facing = state.player.x >= npc.x ? 1 : -1;
+      continue;
+    }
     npc.wanderTimer -= dt;
     if (npc.wanderTimer <= 0) {
       npc.wanderTimer = 2.4 + Math.random() * 3.4;

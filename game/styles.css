@@ -243,3 +243,13 @@ button:active { transform: translateY(0); }
   #dialogue-text { font-size: 14px; line-height: 1.35; }
   #dialogue-name { font-size: 11px; }
 }
+
+/* Portrait: keep the action buttons clear of the minimap. */
+@media (orientation: portrait) {
+  #touch-buttons { bottom: 10px; right: 10px; gap: 8px; grid-template-columns: 44px 44px; }
+  #touch-buttons button { width: 44px; height: 44px; font-size: 17px; }
+  #touch-stick { width: 84px; height: 84px; bottom: 12px; left: 12px; }
+}
+@media (orientation: portrait) {
+  #touch-buttons { grid-template-columns: 44px 44px 44px; }
+}
