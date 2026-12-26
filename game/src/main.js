@@ -684,16 +684,16 @@ function interact() {
     enterRealm('hell');
     return;
   }
-  if (Math.hypot(1245 - state.player.x, 3690 - state.player.y) < 110 && !nearestNpc()) {
-    state.prompt = 'E — Market stall: honey tonic, 30 coins 🍯';
-    return;
-  }
   const npc = nearestNpc();
   if (npc) {
+    if (npc.asleep && !npc.marker) {
+      showToast(`💤 ${npc.name} is asleep. Come back in the morning.`);
+      return;
+    }
     talkTo(npc);
     return;
   }
-  if (Math.hypot(1245 - state.player.x, 3690 - state.player.y) < 110) {
+  if (Math.hypot(1340 - state.player.x, 3840 - state.player.y) < 110) {
     // Emberbrook market stall: coins finally have somewhere to go.
     if (state.player.hearts >= state.player.maxHearts) {
       showToast('🍯 Honey tonic 30 coins — but you are already hale and hearty.');
@@ -755,6 +755,10 @@ function updatePrompt() {
   }
   if (state.hellPortal) {
     state.prompt = 'E — Descend through the cracked earth 🌋';
+    return;
+  }
+  if (!nearestNpc() && Math.hypot(1340 - state.player.x, 3840 - state.player.y) < 110) {
+    state.prompt = 'E — Market stall: honey tonic, 30 coins 🍯';
     return;
   }
   const npc = nearestNpc();

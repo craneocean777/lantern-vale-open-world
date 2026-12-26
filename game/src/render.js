@@ -107,7 +107,7 @@ export function drawWorld(ctx, state, world, view) {
     standing.push({ y: state.cart.y, draw: () => drawCart(ctx, state.cart, state, view, false) });
   }
   standing.push({ y: state.player.y, draw: () => drawPlayer(ctx, state, view) });
-  standing.push({ y: 3690, draw: () => drawMarketStall(ctx, state, view) });
+  standing.push({ y: 3840, draw: () => drawMarketStall(ctx, state, view) });
   standing.sort((a, b) => a.y - b.y);
   for (const item of standing) item.draw();
 
@@ -1438,7 +1438,7 @@ function drawLandmark(ctx, landmark, state, view) {
 }
 
 function drawMarketStall(ctx, state, view) {
-  const p = worldToScreen(view, 1245, 3690);
+  const p = worldToScreen(view, 1340, 3840);
   const s = view.zoom;
   if (p.x < -220 || p.y < -220 || p.x > view.width + 220 || p.y > view.height + 220) return;
   shadowEllipse(ctx, p.x + 10 * s, p.y + 34 * s, 78 * s, 16 * s, 0.3);

@@ -79,6 +79,18 @@ export function isWater(x, y) {
       return !onBridge(x, y);
     }
   }
+  // The falls' feeder stream and the lake outlet are water too.
+  const creeks = [
+    [[2280, 60], [2310, 220], [2290, 380], [2330, 500], [2350, 580]],
+    [[4120, 2380], [4480, 2520], [4920, 2620], [5480, 2760], [6100, 2920], [6420, 3000]],
+  ];
+  for (const creek of creeks) {
+    for (let i = 0; i < creek.length - 1; i++) {
+      if (distanceToSegment(x, y, creek[i][0], creek[i][1], creek[i + 1][0], creek[i + 1][1]) < 24) {
+        return true;
+      }
+    }
+  }
   return false;
 }
 
