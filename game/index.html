@@ -69,7 +69,12 @@
 (function () {
   if (!('ontouchstart' in window)) return;
   var box = document.getElementById('touch-controls');
-  box.hidden = false;
+  // Controls appear once play starts, never over the title card.
+  ['play-button', 'continue-button'].forEach(function (id) {
+    document.getElementById(id).addEventListener('click', function () {
+      box.hidden = false;
+    });
+  });
   function key(type, k) {
     window.dispatchEvent(new KeyboardEvent(type, { key: k, bubbles: true }));
   }

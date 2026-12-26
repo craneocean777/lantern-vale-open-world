@@ -221,3 +221,15 @@ button:active { transform: translateY(0); }
   background: rgba(18,25,46,0.55); color: #fff3d6;
   border: 2px solid rgba(255,243,214,0.35); touch-action: none;
 }
+
+/* Portrait phones: compact title card so Start stays reachable. */
+@media (orientation: portrait) {
+  .overlay-card { padding: 14px 18px 12px; width: 94%; }
+  .overlay-card h1 { font-size: 34px; }
+  .overlay-card .eyebrow { font-size: 9px; }
+  .tagline { font-size: 13px; margin: 8px auto 10px; }
+  .title-features, .controls-line { display: none; }
+  #touch-stick { width: 96px; height: 96px; bottom: 18px; left: 14px; }
+  #touch-buttons { bottom: 18px; right: 12px; }
+  #touch-buttons button { width: 50px; height: 50px; font-size: 19px; }
+}
