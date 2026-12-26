@@ -16,8 +16,22 @@ export function makeRng(seed) {
 
 export const LAKE = { x: 3500, y: 2220, rx: 660, ry: 440 };
 export const RIVER = [[2350, 560], [2420, 980], [2560, 1420], [2720, 1820], [2920, 2080], [3120, 2200]];
-// Where roads cross the water, bridges carry you over.
-export const BRIDGES = [{ x: 2610, y: 2050, r: 150 }, { x: 3350, y: 2620, r: 130 }];
+// Where roads cross the water, bridges carry you over. Each bridge lies
+// along its road: the north road fords the river on the way to Frostmere,
+// and the lakeside climb crosses Mirror Lake's south-east shore. Angle is
+// the road's heading there, length spans the water with both ends on land.
+export const BRIDGES = [
+  { x: 2385, y: 815, angle: Math.atan2(780 - 900, 2600 - 1900), length: 340 },
+  { x: 3530, y: 2470, angle: Math.atan2(2250 - 2750, 3650 - 3350), length: 380 },
+];
+
+function onBridge(x, y) {
+  return BRIDGES.some((b) => {
+    const dx = Math.cos(b.angle) * b.length / 2;
+    const dy = Math.sin(b.angle) * b.length / 2;
+    return distanceToSegment(x, y, b.x - dx, b.y - dy, b.x + dx, b.y + dy) < 58;
+  });
+}
 // A hidden isle in Mirror Lake, reached by stepping stones from the south
 // shore — walkable, but on no map and no road.
 export const LAKE_ISLE = { x: 3550, y: 2150, r: 120 };
@@ -50,9 +64,7 @@ export function roadDistance(x, y) {
 export function isWater(x, y) {
   const lakeNorm = ((x - LAKE.x) / LAKE.rx) ** 2 + ((y - LAKE.y) / LAKE.ry) ** 2;
   if (lakeNorm < 1) {
-    for (const bridge of BRIDGES) {
-      if (Math.hypot(x - bridge.x, y - bridge.y) < bridge.r) return false;
-    }
+    if (onBridge(x, y)) return false;
     if (Math.hypot(x - LAKE_ISLE.x, y - LAKE_ISLE.y) < LAKE_ISLE.r) return false;
     for (const stone of STEPPING_STONES) {
       if (Math.hypot(x - stone.x, y - stone.y) < stone.r) return false;
@@ -61,10 +73,7 @@ export function isWater(x, y) {
   }
   for (let i = 0; i < RIVER.length - 1; i++) {
     if (distanceToSegment(x, y, RIVER[i][0], RIVER[i][1], RIVER[i + 1][0], RIVER[i + 1][1]) < 52) {
-      for (const bridge of BRIDGES) {
-        if (Math.hypot(x - bridge.x, y - bridge.y) < bridge.r) return false;
-      }
-      return true;
+      return !onBridge(x, y);
     }
   }
   return false;
@@ -244,16 +253,28 @@ function paintTownPlazas(ctx) {
 
 function paintBridges(ctx) {
   for (const bridge of BRIDGES) {
+    const half = bridge.length / 2;
     ctx.save();
     ctx.translate(bridge.x, bridge.y);
-    ctx.rotate(-0.6);
+    ctx.rotate(bridge.angle);
+    // Stone abutments where the deck meets the road at both ends.
+    ctx.fillStyle = '#8d9299';
+    ctx.fillRect(-half - 26, -58, 44, 116);
+    ctx.fillRect(half - 18, -58, 44, 116);
+    // Deck with cross planks.
     ctx.fillStyle = '#8a6844';
-    ctx.fillRect(-150, -44, 300, 88);
+    ctx.fillRect(-half, -46, bridge.length, 92);
     ctx.fillStyle = '#a07a50';
-    for (let i = -7; i <= 7; i++) ctx.fillRect(i * 20 - 8, -44, 16, 88);
+    for (let x = -half + 6; x < half - 12; x += 24) ctx.fillRect(x, -46, 17, 92);
+    // Rails with posts, so it reads as a bridge from any distance.
     ctx.fillStyle = '#6e5133';
-    ctx.fillRect(-150, -52, 300, 10);
-    ctx.fillRect(-150, 42, 300, 10);
+    ctx.fillRect(-half, -56, bridge.length, 11);
+    ctx.fillRect(-half, 45, bridge.length, 11);
+    ctx.fillStyle = '#5d4429';
+    for (let x = -half + 8; x < half; x += 56) {
+      ctx.fillRect(x, -60, 12, 20);
+      ctx.fillRect(x, 40, 12, 20);
+    }
     ctx.restore();
   }
 }

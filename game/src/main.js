@@ -5,7 +5,7 @@
 // glowshards, vista postcards, hidden curios and places no map names.
 
 import { WORLD, TOWNS, PEOPLE, QUESTS, BEACONS, CHECKPOINTS, VISTAS, personHome } from './world-data.js';
-import { buildWorld, biomeAt, isWater, roadDistance } from './world-gen.js';
+import { buildWorld, biomeAt, isWater, roadDistance, BRIDGES } from './world-gen.js';
 import { drawWorld, screenToWorld } from './render.js';
 import { drawHud } from './hud.js';
 import { Input } from './input.js';
@@ -1095,7 +1095,15 @@ function applyShotPreset(name) {
   state.shotName = name;
   document.getElementById('toast').hidden = true;
   const player = state.player;
-  if (name === 'cover') {
+  if (name === 'bridge' || name === 'lakebridge') {
+    const b = name === 'bridge' ? BRIDGES[0] : BRIDGES[1];
+    player.x = b.x - Math.cos(b.angle) * 120;
+    player.y = b.y - Math.sin(b.angle) * 120;
+    state.clockHours = 10.5;
+    view.zoom = 0.85;
+    view.camX = b.x;
+    view.camY = b.y;
+  } else if (name === 'cover') {
     state.questIndex = 2;
     state.questStage = 'doing';
     state.beaconsLit = new Set();
@@ -1394,6 +1402,9 @@ function runSelfTest() {
   // Every shard stands on dry land in a clearing a player can walk into.
   check('shards-reachable', world.shards.every((s) => !isWater(s.x, s.y)
     && world.colliders.every((c) => Math.hypot(c.x - s.x, c.y - s.y) > 120)));
+  // Bridges carry the road over water; beside them the water still blocks.
+  check('bridges-walkable', BRIDGES.every((b) => !isWater(b.x, b.y)
+    && isWater(b.x - Math.sin(b.angle) * 150, b.y + Math.cos(b.angle) * 150)));
   check('music-modes', ValeAudio.modeFor('vale', 1) === 'vale-day'
     && ValeAudio.modeFor('vale', 0) === 'vale-night'
     && ValeAudio.modeFor('heaven', 0) === 'heaven'
