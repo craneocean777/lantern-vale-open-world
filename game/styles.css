@@ -197,3 +197,27 @@ button:active { transform: translateY(0); }
   color: #0f2;
   background: rgba(0, 0, 0, 0.7);
 }
+
+/* Touch controls (phones): thumb-stick left, action buttons right. */
+#touch-controls { position: absolute; inset: 0; pointer-events: none; }
+#touch-stick {
+  position: absolute; left: 22px; bottom: 64px; width: 118px; height: 118px;
+  border-radius: 50%; background: rgba(18,25,46,0.4);
+  border: 2px solid rgba(255,243,214,0.35); pointer-events: auto;
+  display: flex; align-items: center; justify-content: center;
+  touch-action: none;
+}
+#touch-knob {
+  width: 52px; height: 52px; border-radius: 50%;
+  background: rgba(255,214,140,0.75); pointer-events: none;
+}
+#touch-buttons {
+  position: absolute; right: 18px; bottom: 64px;
+  display: grid; grid-template-columns: 58px 58px; gap: 12px;
+  pointer-events: auto;
+}
+#touch-buttons button {
+  width: 58px; height: 58px; border-radius: 50%; font-size: 22px;
+  background: rgba(18,25,46,0.55); color: #fff3d6;
+  border: 2px solid rgba(255,243,214,0.35); touch-action: none;
+}

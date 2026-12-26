@@ -52,7 +52,68 @@
     <p id="dialogue-hint">E / click to continue</p>
   </div>
   <p id="test-result" hidden></p>
+
+  <!-- Touch controls for phones: a thumb-stick on the left, action
+       buttons on the right. They feed the same keys the keyboard does. -->
+  <div id="touch-controls" hidden>
+    <div id="touch-stick"><div id="touch-knob"></div></div>
+    <div id="touch-buttons">
+      <button type="button" data-key=" " aria-label="Swing lantern">🏮</button>
+      <button type="button" data-key="e" aria-label="Talk and interact">E</button>
+      <button type="button" data-key="f" aria-label="Cart">🛒</button>
+      <button type="button" data-key="m" aria-label="Map">🗺️</button>
+    </div>
+  </div>
 </main>
+<script>
+(function () {
+  if (!('ontouchstart' in window)) return;
+  var box = document.getElementById('touch-controls');
+  box.hidden = false;
+  function key(type, k) {
+    window.dispatchEvent(new KeyboardEvent(type, { key: k, bubbles: true }));
+  }
+  box.querySelectorAll('button').forEach(function (btn) {
+    btn.addEventListener('touchstart', function (ev) {
+      ev.preventDefault();
+      key('keydown', btn.dataset.key);
+    }, { passive: false });
+    btn.addEventListener('touchend', function (ev) {
+      ev.preventDefault();
+      key('keyup', btn.dataset.key);
+    }, { passive: false });
+  });
+  var stick = document.getElementById('touch-stick');
+  var knob = document.getElementById('touch-knob');
+  var held = {};
+  function setDir(dx, dy) {
+    var want = { w: dy < -0.35, s: dy > 0.35, a: dx < -0.35, d: dx > 0.35 };
+    for (var k in want) {
+      if (want[k] && !held[k]) key('keydown', k);
+      if (!want[k] && held[k]) key('keyup', k);
+      held[k] = want[k];
+    }
+  }
+  function onTouch(ev) {
+    ev.preventDefault();
+    var rect = stick.getBoundingClientRect();
+    var t = ev.touches[0];
+    var dx = (t.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
+    var dy = (t.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
+    var len = Math.hypot(dx, dy) || 1;
+    if (len > 1) { dx /= len; dy /= len; }
+    knob.style.transform = 'translate(' + dx * 34 + 'px,' + dy * 34 + 'px)';
+    setDir(dx, dy);
+  }
+  stick.addEventListener('touchstart', onTouch, { passive: false });
+  stick.addEventListener('touchmove', onTouch, { passive: false });
+  stick.addEventListener('touchend', function (ev) {
+    ev.preventDefault();
+    knob.style.transform = '';
+    setDir(0, 0);
+  }, { passive: false });
+})();
+</script>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>
