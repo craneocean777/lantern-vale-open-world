@@ -138,16 +138,32 @@ function showBanner(title, subtitle) {
   state.banner = { title, subtitle, alpha: 2.6 };
 }
 
-function openDialogue(name, text, onClose = null) {
+function openDialogue(name, text, onClose = null, focus = null) {
   state.dialogue = { name, text, onClose };
   document.getElementById('dialogue-name').textContent = name;
   document.getElementById('dialogue-text').textContent = text;
-  document.getElementById('dialogue').hidden = false;
+  if (focus) {
+    // Cinematic beat: glide in and frame hero + speaker together,
+    // then the textbox arrives once the camera has settled.
+    state.dialogueCam = {
+      x: (state.player.x + focus.x) / 2,
+      y: (state.player.y + focus.y) / 2 - 30,
+      zoom: 1.45,
+    };
+    document.getElementById('dialogue').hidden = true;
+    const mine = state.dialogue;
+    setTimeout(() => {
+      if (state.dialogue === mine) document.getElementById('dialogue').hidden = false;
+    }, 620);
+  } else {
+    document.getElementById('dialogue').hidden = false;
+  }
 }
 
 function closeDialogue() {
   const dialogue = state.dialogue;
   state.dialogue = null;
+  state.dialogueCam = null;
   document.getElementById('dialogue').hidden = true;
   if (dialogue && dialogue.onClose) dialogue.onClose();
 }
@@ -613,7 +629,7 @@ function talkTo(npc) {
     state.questIndex = 0;
     state.questStage = 'doing';
     audio.questAccepted();
-    openDialogue(npc.name, `${npc.lines[0]} First: ${QUESTS[0].brief}`);
+    openDialogue(npc.name, `${npc.lines[0]} First: ${QUESTS[0].brief}`, null, npc);
     refreshQuestGuidance();
     return;
   }
@@ -624,7 +640,7 @@ function talkTo(npc) {
     // flip straight to reporting back instead of asking the impossible.
     checkQuestProgress(state);
     audio.questAccepted();
-    openDialogue(npc.name, `${npc.lines[0]} ${quest.brief}`);
+    openDialogue(npc.name, `${npc.lines[0]} ${quest.brief}`, null, npc);
     refreshQuestGuidance();
     saveGame();
     return;
@@ -637,7 +653,7 @@ function talkTo(npc) {
     completeQuest();
     return;
   }
-  openDialogue(npc.name, npc.lines[0]);
+  openDialogue(npc.name, npc.lines[0], null, npc);
 }
 
 function interact() {
@@ -978,7 +994,7 @@ function handlePressedKeys() {
     };
   }
   const zoomDelta = input.takeZoomDelta();
-  if (zoomDelta) view.zoom = Math.max(0.52, Math.min(1.4, view.zoom + zoomDelta));
+  if (zoomDelta) { view.zoom = Math.max(0.52, Math.min(1.4, view.zoom + zoomDelta)); view.baseZoom = view.zoom; }
 }
 
 function saveGame() {
@@ -1063,6 +1079,14 @@ function update(dt) {
     return;
   }
   if (state.achievementToast) state.achievementToast.alpha -= dt;
+  if (state.dialogueCam) {
+    const k = Math.min(1, dt * 3.4);
+    view.camX += (state.dialogueCam.x - view.camX) * k;
+    view.camY += (state.dialogueCam.y - view.camY) * k;
+    view.zoom += (state.dialogueCam.zoom - view.zoom) * k;
+  } else if (view.zoom !== (view.baseZoom || 0.8) && state.mode === 'play' && !state.shotCamera) {
+    view.zoom += ((view.baseZoom || 0.8) - view.zoom) * Math.min(1, dt * 3.4);
+  }
   if (state.paused || state.mapOpen || state.journalOpen || state.dialogue) return;
   movePlayer(dt);
   if (state.realm === 'vale') updatePickupsAndPlaces();
