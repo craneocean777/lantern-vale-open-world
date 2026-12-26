@@ -148,9 +148,10 @@ function openDialogue(name, text, onClose = null, focus = null) {
     state.dialogueNpc = focus;
     focus.moving = false;
     focus.facing = state.player.x >= focus.x ? 1 : -1;
+    state.player.facing = focus.x >= state.player.x ? 1 : -1;
     state.dialogueCam = {
       x: (state.player.x + focus.x) / 2,
-      y: (state.player.y + focus.y) / 2 - 30,
+      y: (state.player.y + focus.y) / 2 + 95, // frame speakers above the textbox
       zoom: 1.45,
     };
     document.getElementById('dialogue').hidden = true;

@@ -1427,7 +1427,7 @@ function drawLandmark(ctx, landmark, state, view) {
 function drawTownSigns(ctx, view, rect) {
   for (const town of TOWNS) {
     if (town.x < rect.left || town.x > rect.right || town.y < rect.top || town.y > rect.bottom) continue;
-    const p = worldToScreen(view, town.x, town.y - 300);
+    const p = worldToScreen(view, town.x, town.y - 395);
     drawNameLabel(ctx, `✦ ${town.name} ✦`, p.x, p.y, view.zoom * 1.25, 0.95);
   }
 }
