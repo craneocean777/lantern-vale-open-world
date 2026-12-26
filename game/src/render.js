@@ -7,6 +7,7 @@
 import { TOWNS, LANDMARKS, BEACONS, VISTAS, CHECKPOINTS } from './world-data.js';
 import { CURIOS, SECRET_PLACES } from './secrets.js';
 import { REALMS, realmDecor } from './realms.js';
+import { RIVER, LAKE } from './world-gen.js';
 
 const realmDecorCache = {
   heaven: realmDecor(REALMS.heaven),
@@ -47,6 +48,7 @@ export function drawWorld(ctx, state, world, view) {
   }
   const rect = visibleRect(view);
   drawTerrain(ctx, world, view);
+  drawWaterLife(ctx, state, view);
   drawRouteLine(ctx, state, view);
   drawGroundDecor(ctx, world, view, rect);
   drawCheckpoints(ctx, state, view);
@@ -409,6 +411,50 @@ function drawTerrain(ctx, world, view) {
   ctx.fillStyle = '#5d8a4a';
   ctx.fillRect(0, 0, view.width, view.height);
   ctx.drawImage(world.terrain, srcX, srcY, srcW * scale, srcH * scale, 0, 0, view.width, view.height);
+}
+
+// Living water: ripple rings drift downstream on the river and breathe
+// on the lake, so still screenshots still read as flowing water.
+function drawWaterLife(ctx, state, view) {
+  const t = state.time;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(235,252,255,0.5)';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < RIVER.length - 1; i++) {
+    const [ax, ay] = RIVER[i];
+    const [bx, by] = RIVER[i + 1];
+    const ang = Math.atan2(by - ay, bx - ax);
+    for (let k = 0; k < 5; k++) {
+      const phase = (t * 0.14 + k / 5 + i * 0.37) % 1;
+      const spread = Math.sin(k * 12.9898 + i * 78.233) * 30;
+      const x = ax + (bx - ax) * phase - Math.sin(ang) * spread;
+      const y = ay + (by - ay) * phase + Math.cos(ang) * spread;
+      const p = worldToScreen(view, x, y);
+      if (p.x < -80 || p.y < -80 || p.x > view.width + 80 || p.y > view.height + 80) continue;
+      const r = (16 + phase * 26) * view.zoom;
+      ctx.globalAlpha = 0.32 * (1 - phase);
+      ctx.lineWidth = 2.4 * view.zoom;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, r, r * 0.36, ang, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+    }
+  }
+  for (let k = 0; k < 14; k++) {
+    const a = k * 2.39996;
+    const rr = 0.25 + (k % 5) * 0.16;
+    const x = LAKE.x + Math.cos(a) * LAKE.rx * rr;
+    const y = LAKE.y + Math.sin(a) * LAKE.ry * rr;
+    const p = worldToScreen(view, x, y);
+    if (p.x < -80 || p.y < -80 || p.x > view.width + 80 || p.y > view.height + 80) continue;
+    const phase = (t * 0.22 + k / 14) % 1;
+    const r = (10 + phase * 34) * view.zoom;
+    ctx.globalAlpha = 0.3 * (1 - phase);
+    ctx.lineWidth = 2 * view.zoom;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, r, r * 0.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawRouteLine(ctx, state, view) {
@@ -896,9 +942,25 @@ function drawHouse(ctx, house, state, view) {
     ctx.lineTo(p.x + w * (0.62 - 0.32 * t), p.y - h / 2 - 46 * s * t);
     ctx.stroke();
   }
-  // Chimney.
+  // Chimney with drifting woodsmoke — someone lives here.
   ctx.fillStyle = '#9a8a7a';
   ctx.fillRect(p.x + w * 0.22, p.y - h / 2 - 62 * s, 16 * s, 30 * s);
+  ctx.fillStyle = '#7d6f60';
+  ctx.fillRect(p.x + w * 0.22 - 2 * s, p.y - h / 2 - 66 * s, 20 * s, 6 * s);
+  for (let i = 0; i < 3; i++) {
+    const phase = (state.time * 0.16 + i / 3 + (house.x % 97) / 97) % 1;
+    ctx.fillStyle = `rgba(245,248,250,${0.4 * (1 - phase)})`;
+    ctx.beginPath();
+    ctx.arc(
+      p.x + w * 0.22 + 8 * s + phase * 26 * s,
+      p.y - h / 2 - 72 * s - phase * 44 * s,
+      (6 + phase * 13) * s, 0, Math.PI * 2,
+    );
+    ctx.fill();
+  }
+  // Stone foundation the walls sit on.
+  ctx.fillStyle = '#a49a8a';
+  ctx.fillRect(p.x - w / 2 - 3 * s, p.y + h / 2 - 10 * s, w + 6 * s, 10 * s);
   // Door and glowing windows.
   ctx.fillStyle = '#6e5133';
   ctx.beginPath();
@@ -915,6 +977,15 @@ function drawHouse(ctx, house, state, view) {
     ctx.moveTo(p.x + dx, p.y - 12 * s);
     ctx.lineTo(p.x + dx, p.y + 14 * s);
     ctx.stroke();
+    // Flower box under each window.
+    ctx.fillStyle = '#7a5a36';
+    ctx.fillRect(p.x + dx - 14 * s, p.y + 15 * s, 28 * s, 7 * s);
+    for (let f = 0; f < 4; f++) {
+      ctx.fillStyle = ['#e86a7a', '#f2b04e', '#e8e3f2', '#e86a7a'][f];
+      ctx.beginPath();
+      ctx.arc(p.x + dx + (-10 + f * 7) * s, p.y + 14 * s, 3.4 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   if (house.inn) {
     // Hanging inn sign: a little lantern on a bracket.
@@ -1209,33 +1280,97 @@ function drawLandmark(ctx, landmark, state, view) {
       ctx.restore();
     }
   } else if (kind === 'falls') {
-    ctx.fillStyle = '#8d9299';
+    // Veil Falls: a mossy rock cliff with strata and an irregular
+    // curtain of falling water, mist where it lands in the river.
+    const cliff = [
+      [-150, 56], [-138, -30], [-118, -96], [-92, -152], [-40, -166],
+      [30, -160], [88, -150], [116, -92], [136, -24], [150, 56],
+    ];
+    ctx.fillStyle = '#7e868d';
     ctx.beginPath();
-    ctx.moveTo(p.x - 130 * s, p.y + 52 * s);
-    ctx.lineTo(p.x - 95 * s, p.y - 150 * s);
-    ctx.lineTo(p.x + 95 * s, p.y - 150 * s);
-    ctx.lineTo(p.x + 130 * s, p.y + 52 * s);
+    cliff.forEach(([dx, dy], i) => (i === 0 ? ctx.moveTo(p.x + dx * s, p.y + dy * s) : ctx.lineTo(p.x + dx * s, p.y + dy * s)));
     ctx.closePath();
     ctx.fill();
-    const fall = ctx.createLinearGradient(0, p.y - 150 * s, 0, p.y + 52 * s);
-    fall.addColorStop(0, '#cfeef8');
-    fall.addColorStop(1, '#6fb8d8');
-    ctx.fillStyle = fall;
-    ctx.fillRect(p.x - 34 * s, p.y - 150 * s, 68 * s, 202 * s);
-    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    // Sunlit face and shadowed face.
+    ctx.fillStyle = 'rgba(255,246,220,0.20)';
+    ctx.beginPath();
+    ctx.moveTo(p.x - 150 * s, p.y + 56 * s);
+    ctx.lineTo(p.x - 92 * s, p.y - 152 * s);
+    ctx.lineTo(p.x - 40 * s, p.y - 166 * s);
+    ctx.lineTo(p.x - 34 * s, p.y + 56 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(40,50,60,0.22)';
+    ctx.beginPath();
+    ctx.moveTo(p.x + 40 * s, p.y - 158 * s);
+    ctx.lineTo(p.x + 88 * s, p.y - 150 * s);
+    ctx.lineTo(p.x + 150 * s, p.y + 56 * s);
+    ctx.lineTo(p.x + 44 * s, p.y + 56 * s);
+    ctx.closePath();
+    ctx.fill();
+    // Rock strata lines and cracks.
+    ctx.strokeStyle = 'rgba(70,80,88,0.55)';
     ctx.lineWidth = 3 * s;
     for (let i = 0; i < 5; i++) {
-      const fx = p.x + (-24 + i * 12) * s;
-      const offset = (state.time * 130 + i * 47) % 190;
+      const yy = p.y + (-118 + i * 40) * s;
       ctx.beginPath();
-      ctx.moveTo(fx, p.y - 140 * s + offset * s);
-      ctx.lineTo(fx, p.y - 104 * s + offset * s);
+      ctx.moveTo(p.x - (112 - i * 6) * s, yy);
+      ctx.quadraticCurveTo(p.x - 40 * s, yy + 10 * s, p.x - 36 * s, yy + 4 * s);
+      ctx.moveTo(p.x + 38 * s, yy + 6 * s);
+      ctx.quadraticCurveTo(p.x + 80 * s, yy - 6 * s, p.x + (114 - i * 5) * s, yy + 8 * s);
       ctx.stroke();
     }
-    ctx.fillStyle = 'rgba(255,255,255,0.75)';
-    for (let i = 0; i < 6; i++) {
+    // Moss on ledges and the cliff top.
+    ctx.fillStyle = '#6f9c52';
+    for (const [dx, dy, r] of [[-104, -128, 34], [-64, -158, 40], [6, -164, 46], [72, -152, 36], [112, -104, 28], [-126, -52, 24], [128, -40, 22]]) {
       ctx.beginPath();
-      ctx.ellipse(p.x + (-46 + i * 18) * s, p.y + 48 * s, 20 * s, 8 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(p.x + dx * s, p.y + dy * s, r * s, r * 0.42 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#86b464';
+    for (const [dx, dy, r] of [[-70, -162, 26], [16, -168, 30], [84, -156, 22]]) {
+      ctx.beginPath();
+      ctx.ellipse(p.x + dx * s, p.y + dy * s, r * s, r * 0.4 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // The curtain: layered strands, wider and foamier at the base.
+    const fall = ctx.createLinearGradient(0, p.y - 160 * s, 0, p.y + 56 * s);
+    fall.addColorStop(0, '#e8f8fd');
+    fall.addColorStop(0.5, '#a8dcf0');
+    fall.addColorStop(1, '#6fb8d8');
+    ctx.fillStyle = fall;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 36 * s, p.y - 162 * s);
+    ctx.quadraticCurveTo(p.x - 44 * s, p.y - 40 * s, p.x - 54 * s, p.y + 54 * s);
+    ctx.lineTo(p.x + 54 * s, p.y + 54 * s);
+    ctx.quadraticCurveTo(p.x + 44 * s, p.y - 40 * s, p.x + 36 * s, p.y - 162 * s);
+    ctx.closePath();
+    ctx.fill();
+    // Falling strands at different speeds.
+    for (let i = 0; i < 9; i++) {
+      const fx = p.x + (-34 + i * 8.5) * s;
+      const speed = 170 + (i % 3) * 60;
+      const offset = (state.time * speed + i * 53) % 210;
+      ctx.strokeStyle = i % 2 ? 'rgba(255,255,255,0.85)' : 'rgba(190,232,248,0.7)';
+      ctx.lineWidth = (i % 2 ? 3.4 : 5) * s;
+      ctx.beginPath();
+      ctx.moveTo(fx, p.y - 156 * s + offset * s);
+      ctx.lineTo(fx + (offset > 150 ? (fx > p.x ? 5 : -5) * s : 0), p.y - 112 * s + offset * s);
+      ctx.stroke();
+    }
+    // Plunge pool foam and drifting mist.
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    for (let i = 0; i < 7; i++) {
+      const wobble = Math.sin(state.time * 2.4 + i * 1.7) * 4;
+      ctx.beginPath();
+      ctx.ellipse(p.x + (-54 + i * 18) * s, p.y + (50 + wobble * 0.3) * s, (20 + wobble) * s, 8 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(240,250,255,0.28)';
+    for (let i = 0; i < 4; i++) {
+      const drift = Math.sin(state.time * 0.7 + i * 2.1) * 16;
+      ctx.beginPath();
+      ctx.ellipse(p.x + (-40 + i * 28 + drift) * s, p.y + (34 - i * 5) * s, 34 * s, 12 * s, 0, 0, Math.PI * 2);
       ctx.fill();
     }
   }

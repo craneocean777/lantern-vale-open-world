@@ -141,7 +141,7 @@ function paintTerrain(rng) {
     ctx.stroke();
   }
 
-  paintRiverAndLake(ctx);
+  paintRiverAndLake(ctx, makeRng(0x51ab)); // own rng: decor scatter stays put
   paintCauseways(ctx);
   paintRoads(ctx);
   paintTownPlazas(ctx);
@@ -168,46 +168,173 @@ function paintFields(ctx, rng, cx, cy, colour) {
   ctx.globalAlpha = 1;
 }
 
-function paintRiverAndLake(ctx) {
-  // Sandy shore first, then the water itself with a lighter heart.
-  ctx.fillStyle = '#dcc98f';
+function paintRiverAndLake(ctx, rng) {
+  // A river is not one blue stroke: wet dark bank, pale sand, shallow
+  // rim, deep heart, then flow streaks and foam so it reads as moving
+  // water with banks a player can trust (visual edge = collision edge).
+  const smoothPath = (offsetX = 0, offsetY = 0) => {
+    ctx.beginPath();
+    ctx.moveTo(RIVER[0][0] + offsetX, RIVER[0][1] + offsetY);
+    for (let i = 1; i < RIVER.length - 1; i++) {
+      const mx = (RIVER[i][0] + RIVER[i + 1][0]) / 2 + offsetX;
+      const my = (RIVER[i][1] + RIVER[i + 1][1]) / 2 + offsetY;
+      ctx.quadraticCurveTo(RIVER[i][0] + offsetX, RIVER[i][1] + offsetY, mx, my);
+    }
+    const last = RIVER[RIVER.length - 1];
+    ctx.lineTo(last[0] + offsetX, last[1] + offsetY);
+  };
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // Lake shore: wet ring, sand ring, then graded water.
+  ctx.fillStyle = '#8a9a5e';
   ctx.beginPath();
-  ctx.ellipse(LAKE.x, LAKE.y, LAKE.rx + 46, LAKE.ry + 46, 0, 0, Math.PI * 2);
+  ctx.ellipse(LAKE.x, LAKE.y, LAKE.rx + 74, LAKE.ry + 74, 0, 0, Math.PI * 2);
   ctx.fill();
-  const water = ctx.createRadialGradient(LAKE.x - 160, LAKE.y - 120, 80, LAKE.x, LAKE.y, LAKE.rx);
-  water.addColorStop(0, '#7fc4d8');
-  water.addColorStop(0.55, '#4f9dbd');
-  water.addColorStop(1, '#35799b');
+  ctx.fillStyle = '#e3d29b';
+  ctx.beginPath();
+  ctx.ellipse(LAKE.x, LAKE.y, LAKE.rx + 40, LAKE.ry + 40, 0, 0, Math.PI * 2);
+  ctx.fill();
+  const water = ctx.createRadialGradient(LAKE.x - 200, LAKE.y - 150, 60, LAKE.x, LAKE.y, LAKE.rx);
+  water.addColorStop(0, '#8fd0dd');
+  water.addColorStop(0.45, '#55a3c0');
+  water.addColorStop(0.8, '#3a7fa3');
+  water.addColorStop(1, '#2e6a8f');
   ctx.fillStyle = water;
   ctx.beginPath();
   ctx.ellipse(LAKE.x, LAKE.y, LAKE.rx, LAKE.ry, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#4f9dbd';
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = 104;
+  // Shallow rim light just inside the lake edge.
+  ctx.strokeStyle = 'rgba(205,240,245,0.5)';
+  ctx.lineWidth = 16;
   ctx.beginPath();
-  RIVER.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+  ctx.ellipse(LAKE.x, LAKE.y, LAKE.rx - 14, LAKE.ry - 14, 0, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(190,230,240,0.55)';
-  ctx.lineWidth = 34;
-  ctx.beginPath();
-  RIVER.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x - 12, y) : ctx.lineTo(x - 12, y)));
+  // River layers, widest bank to deepest heart.
+  const layers = [
+    ['#7d8f57', 168], // wet grassy bank
+    ['#e0cd96', 140], // sand
+    ['#79bccf', 114], // shallows
+    ['#478fb2', 88],  // main flow
+    ['#33769c', 54],  // deep channel
+  ];
+  for (const [colour, width] of layers) {
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width;
+    smoothPath();
+    ctx.stroke();
+  }
+  // Sunlit flow line, offset toward the light.
+  ctx.strokeStyle = 'rgba(200,238,248,0.45)';
+  ctx.lineWidth = 20;
+  smoothPath(-16, -6);
   ctx.stroke();
+  // Flow streaks: short pale dashes following the current downstream.
+  ctx.strokeStyle = 'rgba(230,250,255,0.55)';
+  ctx.lineWidth = 4;
+  for (let i = 0; i < RIVER.length - 1; i++) {
+    const [ax, ay] = RIVER[i];
+    const [bx, by] = RIVER[i + 1];
+    const ang = Math.atan2(by - ay, bx - ax);
+    const nx = Math.cos(ang + Math.PI / 2);
+    const ny = Math.sin(ang + Math.PI / 2);
+    for (let t = 0.06; t < 1; t += 0.09) {
+      const spread = (rng() - 0.5) * 56;
+      const x = ax + (bx - ax) * t + nx * spread;
+      const y = ay + (by - ay) * t + ny * spread;
+      const len = 26 + rng() * 44;
+      ctx.globalAlpha = 0.25 + rng() * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(
+        x + Math.cos(ang) * len * 0.5 + nx * 6, y + Math.sin(ang) * len * 0.5 + ny * 6,
+        x + Math.cos(ang) * len, y + Math.sin(ang) * len,
+      );
+      ctx.stroke();
+    }
+    // Foam flecks hugging both banks.
+    ctx.fillStyle = 'rgba(245,253,255,0.8)';
+    for (let t = 0.02; t < 1; t += 0.045) {
+      for (const side of [-1, 1]) {
+        if (rng() < 0.35) continue;
+        const off = side * (44 + rng() * 14);
+        const x = ax + (bx - ax) * t + nx * off;
+        const y = ay + (by - ay) * t + ny * off;
+        ctx.globalAlpha = 0.35 + rng() * 0.5;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 5 + rng() * 9, 2.5 + rng() * 3.5, ang, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Reeds and bank stones where water meets land.
+    for (let t = 0.03; t < 1; t += 0.07) {
+      for (const side of [-1, 1]) {
+        if (rng() < 0.45) continue;
+        const off = side * (62 + rng() * 22);
+        const x = ax + (bx - ax) * t + nx * off;
+        const y = ay + (by - ay) * t + ny * off;
+        ctx.globalAlpha = 1;
+        if (rng() < 0.6) {
+          ctx.strokeStyle = '#5d8a4a';
+          ctx.lineWidth = 3;
+          for (let blade = -2; blade <= 2; blade++) {
+            ctx.beginPath();
+            ctx.moveTo(x + blade * 4, y);
+            ctx.quadraticCurveTo(x + blade * 6, y - 16, x + blade * 9, y - 26 - rng() * 12);
+            ctx.stroke();
+          }
+        } else {
+          ctx.fillStyle = '#98a2a4';
+          ctx.beginPath();
+          ctx.ellipse(x, y, 10 + rng() * 12, 7 + rng() * 7, rng() * 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.35)';
+          ctx.beginPath();
+          ctx.ellipse(x - 4, y - 4, 6, 3.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+  }
+  ctx.globalAlpha = 1;
+  // Lake sparkle: still-water glints, denser toward the light.
+  ctx.strokeStyle = 'rgba(235,252,255,0.6)';
+  ctx.lineWidth = 3.5;
+  for (let i = 0; i < 130; i++) {
+    const a = rng() * Math.PI * 2;
+    const rr = Math.sqrt(rng()) * 0.92;
+    const x = LAKE.x + Math.cos(a) * LAKE.rx * rr;
+    const y = LAKE.y + Math.sin(a) * LAKE.ry * rr;
+    const len = 16 + rng() * 42;
+    ctx.globalAlpha = 0.15 + rng() * 0.45;
+    ctx.beginPath();
+    ctx.moveTo(x - len / 2, y);
+    ctx.quadraticCurveTo(x, y - 4 - rng() * 5, x + len / 2, y);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
   // The hidden isle and its stepping stones, painted over the water.
   for (const stone of STEPPING_STONES) {
+    ctx.fillStyle = 'rgba(30,70,90,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(stone.x + 6, stone.y + 10, stone.r * 0.85, stone.r * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = '#9aa5a8';
     ctx.beginPath();
     ctx.ellipse(stone.x, stone.y, stone.r * 0.82, stone.r * 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#b8c2c4';
+    ctx.fillStyle = '#bcc7c9';
     ctx.beginPath();
     ctx.ellipse(stone.x - 8, stone.y - 8, stone.r * 0.55, stone.r * 0.38, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = 'rgba(245,253,255,0.65)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(stone.x, stone.y + 6, stone.r * 0.95, stone.r * 0.66, 0, Math.PI * 0.1, Math.PI * 0.9);
+    ctx.stroke();
   }
-  ctx.fillStyle = '#dcc98f';
+  ctx.fillStyle = '#e3d29b';
   ctx.beginPath();
-  ctx.ellipse(LAKE_ISLE.x, LAKE_ISLE.y, LAKE_ISLE.r + 22, (LAKE_ISLE.r + 22) * 0.78, 0, 0, Math.PI * 2);
+  ctx.ellipse(LAKE_ISLE.x, LAKE_ISLE.y, LAKE_ISLE.r + 24, (LAKE_ISLE.r + 24) * 0.78, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#86b464';
   ctx.beginPath();
