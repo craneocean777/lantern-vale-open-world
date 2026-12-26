@@ -832,7 +832,9 @@ function drawDecor(ctx, item, view) {
     shadowEllipse(ctx, p.x + 10 * s, p.y + 6 * s, 30 * s, 10 * s);
     ctx.fillStyle = '#6e5133';
     ctx.fillRect(p.x - 4 * s, p.y - 16 * s, 8 * s, 20 * s);
-    const greens = item.snow ? ['#3d6b57', '#4a7d66', '#5c8f76'] : ['#2e5c3a', '#38704a', '#45855a'];
+    const tint = Math.floor((item.seed % 1) * 3);
+    const pineSets = [['#2e5c3a', '#38704a', '#45855a'], ['#27543a', '#32684a', '#3f7d58'], ['#356244', '#407a52', '#4f9163']];
+    const greens = item.snow ? ['#3d6b57', '#4a7d66', '#5c8f76'] : pineSets[tint];
     for (let tier = 0; tier < 3; tier++) {
       const w = (46 - tier * 11) * s;
       const top = p.y - (52 + tier * 30) * s;
@@ -857,8 +859,10 @@ function drawDecor(ctx, item, view) {
     shadowEllipse(ctx, p.x + 12 * s, p.y + 8 * s, 36 * s, 12 * s);
     ctx.fillStyle = '#7a5a36';
     ctx.fillRect(p.x - 5 * s, p.y - 34 * s, 10 * s, 38 * s);
-    const blobs = [[0, -66, 38], [-28, -48, 27], [28, -48, 27], [0, -42, 30]];
-    const greens = ['#4d8a3f', '#5da34c', '#6fb45a', '#579a47'];
+    const sway = Math.sin(item.seed * 7.3) * 7;
+    const blobs = [[sway, -66, 38], [-28 + sway, -48, 27], [28 + sway, -48, 27], [sway * 0.5, -42, 30]];
+    const leafSets = [['#4d8a3f', '#5da34c', '#6fb45a', '#579a47'], ['#578a35', '#6aa544', '#7cb854', '#619a3e'], ['#43823f', '#52984b', '#63ab57', '#4c9047']];
+    const greens = leafSets[Math.floor((item.seed % 1) * 3)];
     blobs.forEach(([dx, dy, r], i) => {
       ctx.fillStyle = greens[i % greens.length];
       ctx.beginPath();
@@ -1333,6 +1337,49 @@ function drawLandmark(ctx, landmark, state, view) {
       ctx.ellipse(p.x + dx * s, p.y + dy * s, r * s, r * 0.4 * s, 0, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Broken rock facets so the cliff face is not one flat trapezoid.
+    const facets = [
+      ['#99a1a8', [[-138, -30], [-104, -118], [-58, -96], [-70, -18], [-110, 30], [-146, 20]]],
+      ['#868f97', [[-70, -18], [-58, -96], [-38, -60], [-36, 56], [-96, 56], [-110, 30]]],
+      ['#939ca4', [[44, -120], [96, -128], [118, -70], [92, -6], [52, -30]]],
+      ['#7a838c', [[52, -30], [92, -6], [128, 34], [140, 56], [46, 56]]],
+      ['#a2aab1', [[-104, -118], [-72, -152], [-40, -140], [-58, -96]]],
+      ['#8b949d', [[70, -148], [104, -120], [96, -128], [52, -138]]],
+    ];
+    for (const [colour, pts] of facets) {
+      ctx.fillStyle = colour;
+      ctx.beginPath();
+      pts.forEach(([dx, dy], i) => (i === 0 ? ctx.moveTo(p.x + dx * s, p.y + dy * s) : ctx.lineTo(p.x + dx * s, p.y + dy * s)));
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(52,62,70,0.6)';
+    ctx.lineWidth = 2.4 * s;
+    for (const crack of [[[-96, -108], [-84, -62], [-94, -16]], [[86, -112], [76, -58], [90, -8]], [[-124, -44], [-104, -6], [-112, 34]]]) {
+      ctx.beginPath();
+      crack.forEach(([dx, dy], i) => (i === 0 ? ctx.moveTo(p.x + dx * s, p.y + dy * s) : ctx.lineTo(p.x + dx * s, p.y + dy * s)));
+      ctx.stroke();
+    }
+    // Moss sheets creeping over the damp rock near the water.
+    ctx.fillStyle = 'rgba(95,140,74,0.75)';
+    for (const [dx, dy, r] of [[-58, -70, 30], [-52, -6, 24], [58, -84, 28], [64, -18, 22], [-88, -136, 26], [96, -128, 24]]) {
+      ctx.beginPath();
+      ctx.ellipse(p.x + dx * s, p.y + dy * s, r * s, r * 0.55 * s, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // The pool at the top the falls pour from.
+    const pool = ctx.createRadialGradient(p.x, p.y - 168 * s, 6, p.x, p.y - 164 * s, 86 * s);
+    pool.addColorStop(0, '#a8dcf0');
+    pool.addColorStop(1, '#4f9dbd');
+    ctx.fillStyle = pool;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y - 164 * s, 84 * s, 20 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(245,253,255,0.7)';
+    ctx.lineWidth = 3 * s;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y - 160 * s, 44 * s, 10 * s, 0, Math.PI * 0.05, Math.PI * 0.95);
+    ctx.stroke();
     // The curtain: layered strands, wider and foamier at the base.
     const fall = ctx.createLinearGradient(0, p.y - 160 * s, 0, p.y + 56 * s);
     fall.addColorStop(0, '#e8f8fd');
