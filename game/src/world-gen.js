@@ -349,7 +349,8 @@ function scatterDecor(rng) {
     if (isWater(x, y) || roadDistance(x, y) < 70 || !clearOfTown(x, y, -60)) continue;
     const size = 0.6 + rng() * 1.3;
     decor.push({ kind: 'rock', x, y, size, seed: rng() * 100, snow: biomeAt(x, y) === 'Frostmere Snowfield' });
-    if (size > 0.9) colliders.push({ x, y, r: 18 * size });
+    // Every rock blocks: what looks solid is solid, at any size.
+    colliders.push({ x, y, r: 15 * size });
   }
 
   // Flowers and grass tufts: pure colour, no collision, culled hard.
