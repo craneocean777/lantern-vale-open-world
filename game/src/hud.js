@@ -360,15 +360,20 @@ function drawPrompt(ctx, state, view) {
 }
 
 function drawControlsHint(ctx, view) {
+  // Short core keys only; the full list lives on the title and pause
+  // screens. The pill is measured to its text and centred with a safe
+  // margin, so it never overflows or hugs the edge.
+  const text = 'WASD move · Space swing · E talk · F cart · M map · J journal · P pause';
+  ctx.font = '600 13px system-ui, sans-serif';
+  const width = Math.min(ctx.measureText(text).width + 36, view.width - 48);
+  const x = (view.width - width) / 2;
   ctx.fillStyle = 'rgba(18,25,46,0.66)';
   ctx.beginPath();
-  ctx.roundRect(16, view.height - 42, 700, 30, 15);
+  ctx.roundRect(x, view.height - 44, width, 30, 15);
   ctx.fill();
   ctx.fillStyle = '#d8deee';
-  ctx.font = '600 13px system-ui, sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('WASD move · Space/click swing lantern · E interact · F cart · M map · J journal · right-click waypoint · P pause',
-    30, view.height - 22);
+  ctx.textAlign = 'center';
+  ctx.fillText(text, view.width / 2, view.height - 24);
 }
 
 // Achievement pop-up, top centre under the banner line.
