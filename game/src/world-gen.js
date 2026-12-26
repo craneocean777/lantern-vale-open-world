@@ -3,7 +3,8 @@
 // scatters trees, rocks, houses and lantern posts the renderer culls by
 // camera. Same seed every visit, so the map always matches the world.
 
-import { WORLD, TOWNS, ROADS, LANDMARKS } from './world-data.js';
+import { WORLD, TOWNS, ROADS, LANDMARKS, BEACONS, VISTAS } from './world-data.js';
+import { CURIOS, SECRET_PLACES } from './secrets.js';
 
 export function makeRng(seed) {
   let state = seed >>> 0;
@@ -278,7 +279,9 @@ function scatterDecor(rng) {
       : biome === 'Pinewood Reach' || biome === 'Frostmere Snowfield' ? 'pine' : 'roundtree';
     const size = 0.8 + rng() * 0.7;
     decor.push({ kind, x, y, size, seed: rng() * 100, snow: biome === 'Frostmere Snowfield' });
-    colliders.push({ x, y: y + 8, r: 16 * size });
+    // Only the trunk blocks walking; canopies may overlap, so a forest
+    // reads dense but always has a way through.
+    colliders.push({ x, y: y + 8, r: 11 * size });
   }
 
   // Rocks and boulders, heavier near the snowfield and the spire.
@@ -288,7 +291,7 @@ function scatterDecor(rng) {
     if (isWater(x, y) || roadDistance(x, y) < 70 || !clearOfTown(x, y, -60)) continue;
     const size = 0.6 + rng() * 1.3;
     decor.push({ kind: 'rock', x, y, size, seed: rng() * 100, snow: biomeAt(x, y) === 'Frostmere Snowfield' });
-    if (size > 0.9) colliders.push({ x, y, r: 24 * size });
+    if (size > 0.9) colliders.push({ x, y, r: 18 * size });
   }
 
   // Flowers and grass tufts: pure colour, no collision, culled hard.
@@ -360,13 +363,21 @@ function scatterGlowshards(rng) {
   // rest off-road so detours pay.
   const shards = [];
   for (const landmark of LANDMARKS) {
-    shards.push({ x: landmark.x + 120, y: landmark.y + 90, taken: false });
+    // Beside the landmark, but never in the water: walk a small ring of
+    // candidate spots until one stands on dry land.
+    let spot = { x: landmark.x + 120, y: landmark.y + 90 };
+    for (let a = 0; a < 16 && isWater(spot.x, spot.y); a++) {
+      const angle = (a / 16) * Math.PI * 2;
+      spot = { x: landmark.x + Math.cos(angle) * 170, y: landmark.y + Math.sin(angle) * 150 };
+    }
+    shards.push({ ...spot, taken: false });
   }
   let guard = 0;
   while (shards.length < 30 && guard++ < 4000) {
     const x = 160 + rng() * (WORLD.width - 320);
     const y = 160 + rng() * (WORLD.height - 320);
     if (isWater(x, y) || roadDistance(x, y) < 130) continue;
+    if (TOWNS.some((t) => Math.hypot(x - t.x, y - t.y) < 460)) continue;
     if (shards.some((s) => Math.hypot(s.x - x, s.y - y) < 340)) continue;
     shards.push({ x, y, taken: false });
   }
@@ -378,12 +389,25 @@ export function buildWorld() {
   const terrain = paintTerrain(rng);
   const { decor, colliders: decorColliders } = scatterDecor(rng);
   const { houses, colliders: houseColliders } = buildHouses(rng);
+  const shards = scatterGlowshards(rng);
+  // Every goal stands in a clearing. Trees and rocks are thinned around
+  // shards, postcards, beacons and the valley's quieter corners, so a
+  // player who spots one always sees a way to walk to it — no prize
+  // glinting unreachable inside a wall of pines.
+  const clearings = [
+    ...shards.map((s) => ({ x: s.x, y: s.y, r: 165 })),
+    ...VISTAS.map((v) => ({ x: v.x, y: v.y, r: 150 })),
+    ...BEACONS.map((b) => ({ x: b.x, y: b.y, r: 150 })),
+    ...CURIOS.map((c) => ({ x: c.x, y: c.y, r: 130 })),
+    ...SECRET_PLACES.map((p) => ({ x: p.x, y: p.y, r: 180 })),
+  ];
+  const inClearing = (x, y) => clearings.some((c) => Math.hypot(x - c.x, y - c.y) < c.r);
   return {
     terrain,
-    decor,
+    decor: decor.filter((d) => d.kind === 'flowers' || d.kind === 'grass' || !inClearing(d.x, d.y)),
     houses,
     lanterns: buildLanternPosts(),
-    shards: scatterGlowshards(rng),
-    colliders: [...decorColliders, ...houseColliders],
+    shards,
+    colliders: [...decorColliders.filter((c) => !inClearing(c.x, c.y)), ...houseColliders],
   };
 }

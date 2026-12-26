@@ -1391,6 +1391,9 @@ function runSelfTest() {
   interact();
   check('hell-exit', state.realm === 'vale');
   // Every place has its own music.
+  // Every shard stands on dry land in a clearing a player can walk into.
+  check('shards-reachable', world.shards.every((s) => !isWater(s.x, s.y)
+    && world.colliders.every((c) => Math.hypot(c.x - s.x, c.y - s.y) > 120)));
   check('music-modes', ValeAudio.modeFor('vale', 1) === 'vale-day'
     && ValeAudio.modeFor('vale', 0) === 'vale-night'
     && ValeAudio.modeFor('heaven', 0) === 'heaven'

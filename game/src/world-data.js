@@ -120,7 +120,7 @@ export const VISTAS = [
   { name: 'Veil Falls Mist', x: 2350, y: 720 },
   { name: 'Stone Circle Bells', x: 2650, y: 1340 },
   { name: 'Sky Lantern Tower Top', x: 2050, y: 2840 },
-  { name: 'Lighthouse over Mirror Lake', x: 3020, y: 2140 },
+  { name: 'Lighthouse over Mirror Lake', x: 2780, y: 2140 },
   { name: 'Observatory Starfield', x: 3900, y: 720 },
   { name: 'Sun Arch at Dusk', x: 4600, y: 3140 },
   { name: 'Crystal Spire Aurora', x: 5650, y: 1840 },
