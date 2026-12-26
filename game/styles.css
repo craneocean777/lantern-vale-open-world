@@ -253,3 +253,17 @@ button:active { transform: translateY(0); }
 @media (orientation: portrait) {
   #touch-buttons { grid-template-columns: 44px 44px 44px; }
 }
+
+/* Portrait phones: rotate the stage so the game fills the screen
+   sideways — turn the phone and it reads as landscape. */
+@media (orientation: portrait) and (pointer: coarse) {
+  #stage {
+    width: 100vh;
+    height: 100vw;
+    aspect-ratio: auto;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center;
+  }
+}
