@@ -620,6 +620,9 @@ function talkTo(npc) {
   if (quest && state.questStage === 'talk-giver' && quest.giver === npc.id) {
     state.questStage = 'doing';
     state.questProgress = quest.kind === 'beacons' ? state.beaconsLit.size : 0;
+    // Already done before being asked (every town visited, beacons lit):
+    // flip straight to reporting back instead of asking the impossible.
+    checkQuestProgress(state);
     audio.questAccepted();
     openDialogue(npc.name, `${npc.lines[0]} ${quest.brief}`);
     refreshQuestGuidance();
@@ -1415,6 +1418,56 @@ function runSelfTest() {
     }
     return true;
   })));
+  // Full playthrough: all six chapters, talking, gathering, lighting,
+  // checkpointing and town-visiting exactly as a player would.
+  state.questIndex = -1;
+  state.questStage = 'talk-giver';
+  state.questProgress = 0;
+  state.checkpointIndex = 0;
+  state.beaconsLit = new Set();
+  state.townsVisited = new Set();
+  state.shardsFound = 0;
+  state.finished = false;
+  state.realm = 'vale';
+  world.shards.forEach((s) => { s.taken = false; });
+  const go = (x, y) => { state.player.x = x; state.player.y = y; updatePickupsAndPlaces(); };
+  const talk = (id) => {
+    const npc = state.npcs.find((p) => p.id === id);
+    go(npc.x, npc.y);
+    interact();
+    if (state.dialogue) interact();
+  };
+  talk('mira');
+  talk('sella');
+  check('qa-chapter1', state.questIndex === 1);
+  talk('sella');
+  world.shards.slice(0, 5).forEach((s) => go(s.x, s.y));
+  talk('sella');
+  check('qa-chapter2', state.questIndex === 2 && state.shardsFound >= 5);
+  talk('noor');
+  BEACONS.forEach((b) => { go(b.x, b.y); interact(); });
+  talk('noor');
+  check('qa-chapter3', state.questIndex === 3 && state.beaconsLit.size === 3);
+  talk('zahra');
+  CHECKPOINTS.forEach((c) => go(c.x, c.y));
+  talk('frost');
+  check('qa-chapter4', state.questIndex === 4);
+  talk('frost');
+  TOWNS.forEach((t) => go(t.x, t.y));
+  talk('frost');
+  check('qa-chapter5', state.questIndex === 5 && state.townsVisited.size === 5);
+  talk('mira');
+  talk('mira');
+  check('qa-festival', state.finished === true);
+  // Edges of the world block instead of letting the hero leave.
+  check('qa-world-edge', collides(30, 2400, 17) && collides(3200, 30, 17)
+    && collides(WORLD.width - 30, 2400, 17) && collides(3200, WORLD.height - 30, 17));
+  // Save and reload round-trips progress.
+  saveGame();
+  const coinsBefore = state.coins;
+  state.coins = 0;
+  loadSave();
+  check('qa-save-load', state.coins === coinsBefore && state.finished === true);
   check('music-modes', ValeAudio.modeFor('vale', 1) === 'vale-day'
     && ValeAudio.modeFor('vale', 0) === 'vale-night'
     && ValeAudio.modeFor('heaven', 0) === 'heaven'
