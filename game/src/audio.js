@@ -1,12 +1,18 @@
 // Lantern Vale — generated sound. No audio files: a tiny WebAudio synth
-// plays pickup chimes, quest fanfares, cart putters and a soft wind-and-
-// birdsong bed that follows the time of day. Starts on first user gesture.
+// plays pickup chimes, quest fanfares, and a generative music bed that
+// follows where you are — a warm pentatonic wander by day, sparse night
+// notes after dark, bright bells above the clouds, and a low ember drone
+// below. Starts on first user gesture.
 
 export class ValeAudio {
   constructor() {
     this.ctx = null;
     this.muted = false;
     this.ambientTimer = 0;
+    this.musicMode = 'vale-day';
+    this.musicTimer = 0;
+    this.musicStep = 0;
+    this.droneNodes = null;
   }
 
   ensureStarted() {
@@ -29,6 +35,13 @@ export class ValeAudio {
     this.muted = !this.muted;
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.5;
     return this.muted;
+  }
+
+  // For the self-test: which music a place and light level would play.
+  static modeFor(realm, daylight) {
+    return realm === 'heaven' ? 'heaven'
+      : realm === 'hell' ? 'hell'
+      : daylight > 0.35 ? 'vale-day' : 'vale-night';
   }
 
   tone(freq, start, duration, type = 'sine', volume = 0.16) {
@@ -113,6 +126,86 @@ export class ValeAudio {
 
   achievement() {
     [587, 880, 1175, 880, 1568].forEach((f, i) => this.tone(f, i * 0.1, 0.45, 'triangle', 0.14));
+  }
+
+  // Each place has its own music. The vale wanders a warm pentatonic by
+  // day and thins to sparse night notes after dark; the Cloud Court rings
+  // bright lydian bells over a high shimmer; the Ember Abyss sits on a
+  // low drone with slow, uneasy minor figures. Called from the game loop
+  // with the current realm and daylight; switching place crossfades by
+  // simply starting the new pattern (and its drone, down below).
+  music(dt, realm, daylight) {
+    const mode = ValeAudio.modeFor(realm, daylight);
+    if (mode !== this.musicMode) {
+      this.musicMode = mode;
+      this.musicStep = 0;
+      this.musicTimer = 0;
+      this.updateDrone();
+    }
+    if (!this.ctx || this.muted) return;
+    this.musicTimer -= dt;
+    if (this.musicTimer > 0) return;
+    const step = this.musicStep++;
+    if (mode === 'vale-day') {
+      this.musicTimer = 0.42;
+      const scale = [262, 294, 330, 392, 440, 523, 587];
+      const pattern = [0, 2, 4, 3, 5, 4, 2, 1, 0, 2, 4, 6, 5, 4, 2, 3];
+      this.tone(scale[pattern[step % pattern.length]], 0, 0.55, 'triangle', 0.045);
+      if (step % 8 === 0) this.tone(131, 0, 1.8, 'sine', 0.05);
+      if (step % 8 === 4) this.tone(196, 0, 1.8, 'sine', 0.04);
+    } else if (mode === 'vale-night') {
+      this.musicTimer = 0.9;
+      const scale = [220, 262, 311, 349, 392, 466];
+      const pattern = [0, -1, 2, -1, 4, 3, -1, 1, 0, -1, 3, -1, 2, -1, -1, -1];
+      const note = pattern[step % pattern.length];
+      if (note >= 0) this.tone(scale[note], 0, 1.1, 'sine', 0.04);
+      if (step % 16 === 0) this.tone(110, 0, 3.4, 'sine', 0.045);
+    } else if (mode === 'heaven') {
+      this.musicTimer = 0.36;
+      const scale = [523, 587, 659, 740, 784, 880, 988, 1046];
+      const pattern = [0, 2, 4, 7, 6, 4, 5, 2, 0, 2, 4, 6, 7, 6, 4, 2];
+      this.tone(scale[pattern[step % pattern.length]], 0, 0.9, 'sine', 0.05);
+      this.tone(scale[pattern[step % pattern.length]] * 2, 0.02, 0.5, 'sine', 0.016);
+      if (step % 8 === 0) {
+        this.tone(262, 0, 2.6, 'sine', 0.04);
+        this.tone(392, 0.1, 2.6, 'sine', 0.03);
+      }
+    } else {
+      this.musicTimer = 0.62;
+      const scale = [147, 156, 175, 196, 220, 233];
+      const pattern = [0, -1, 1, 0, -1, 3, 2, -1, 0, -1, 1, 4, 3, 2, 1, -1];
+      const note = pattern[step % pattern.length];
+      if (note >= 0) this.tone(scale[note], 0, 1.0, 'triangle', 0.05);
+      if (step % 8 === 0) this.tone(73, 0, 3.2, 'sawtooth', 0.018);
+    }
+  }
+
+  // A continuous low drone only exists in the abyss; elsewhere it fades.
+  updateDrone() {
+    if (!this.ctx) return;
+    if (this.musicMode === 'hell' && !this.droneNodes) {
+      const oscA = this.ctx.createOscillator();
+      const oscB = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      oscA.type = 'sine';
+      oscA.frequency.value = 55;
+      oscB.type = 'triangle';
+      oscB.frequency.value = 82.5;
+      gain.gain.setValueAtTime(0, this.ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(this.muted ? 0 : 0.055, this.ctx.currentTime + 1.6);
+      oscA.connect(gain).connect(this.master);
+      oscB.connect(gain);
+      oscA.start();
+      oscB.start();
+      this.droneNodes = { oscA, oscB, gain };
+    } else if (this.musicMode !== 'hell' && this.droneNodes) {
+      const { oscA, oscB, gain } = this.droneNodes;
+      gain.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 1.2);
+      const stopAt = this.ctx.currentTime + 1.4;
+      oscA.stop(stopAt);
+      oscB.stop(stopAt);
+      this.droneNodes = null;
+    }
   }
 
   // Sparse birdsong by day, crickets by night, called from the game loop.

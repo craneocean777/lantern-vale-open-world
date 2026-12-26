@@ -922,6 +922,7 @@ function updateClockAndWeather(dt) {
   }
   if (state.biome === 'Frostmere Snowfield') state.weather = 'snow';
   audio.ambient(dt, state.daylight);
+  audio.music(dt, state.realm, state.daylight);
 }
 
 function updateParticlesAndClouds(dt) {
@@ -1389,6 +1390,11 @@ function runSelfTest() {
   state.player.y = REALMS.hell.portal.y;
   interact();
   check('hell-exit', state.realm === 'vale');
+  // Every place has its own music.
+  check('music-modes', ValeAudio.modeFor('vale', 1) === 'vale-day'
+    && ValeAudio.modeFor('vale', 0) === 'vale-night'
+    && ValeAudio.modeFor('heaven', 0) === 'heaven'
+    && ValeAudio.modeFor('hell', 1) === 'hell');
   const passed = results.every((r) => r.endsWith(':ok'));
   const element = document.getElementById('test-result');
   element.hidden = false;
