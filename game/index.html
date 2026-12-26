@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Vale — Open World Explorer</title>
+<meta name="description" content="Lantern Vale: an original open-world exploration game. Cross meadows, pine forests, dunes and snowfields on foot or by lantern cart, follow the quest road, light the beacons and find every glowshard.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main id="stage">
+  <canvas id="game" width="1280" height="720" aria-label="Lantern Vale open world game canvas"></canvas>
+
+  <section id="title-screen" class="overlay-card">
+    <p class="eyebrow">AN ORIGINAL OPEN-WORLD EXPLORATION GAME</p>
+    <h1>Lantern Vale</h1>
+    <p class="tagline">Five towns. One lantern road. A whole valley waiting
+      beyond the next hill — cross it on foot, or take the cart and drive.</p>
+    <div class="title-buttons">
+      <button id="play-button" type="button">▶&nbsp; Start exploring</button>
+      <button id="continue-button" type="button" hidden>Continue saved journey</button>
+      <button id="how-button" type="button">How to play</button>
+    </div>
+    <ul class="title-features">
+      <li>🗺️ A 6,400 × 4,800 world: meadow, pinewood, lake, dunes &amp; snow</li>
+      <li>🧭 A six-chapter quest road with a route drawn on your map</li>
+      <li>🛺 Drive the lantern cart, light beacons, gather 30 glowshards</li>
+    </ul>
+    <p class="controls-line">WASD / arrows move · Shift run · E talk &amp; interact ·
+      F cart · M map · mouse click sets a waypoint · wheel zooms</p>
+  </section>
+
+  <section id="how-screen" class="overlay-card" hidden>
+    <h2>How to play</h2>
+    <div class="how-grid">
+      <p><strong>Move</strong><span>WASD or arrow keys. Hold Shift to run; watch your stamina.</span></p>
+      <p><strong>Talk &amp; quests</strong><span>Walk to a person with a golden ! and press E. Follow the dotted route and the arrow at the screen edge.</span></p>
+      <p><strong>Drive</strong><span>Stand by the lantern cart and press F. It is fast on roads, slower off-road, and its lamp cuts the dark.</span></p>
+      <p><strong>Map</strong><span>Press M for the full valley map. Click anywhere in the world to drop a waypoint pin.</span></p>
+      <p><strong>Collect</strong><span>Glowshards ✦ and vista postcards reward detours. Moss sprites bump you — keep your hearts up at inn lanterns.</span></p>
+      <p><strong>Save</strong><span>Your journey saves itself in this browser. Press P to pause, N to mute.</span></p>
+    </div>
+    <button id="how-close" type="button">Back</button>
+  </section>
+
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <div id="dialogue" hidden>
+    <p id="dialogue-name"></p>
+    <p id="dialogue-text"></p>
+    <p id="dialogue-hint">E / click to continue</p>
+  </div>
+  <p id="test-result" hidden></p>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
