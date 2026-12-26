@@ -1487,6 +1487,10 @@ function runSelfTest() {
     }
   }
   check('qa-fuzz-walk', fuzzOk);
+  // No two houses overlap: towns have lanes, not stacks.
+  check('qa-houses-spaced', world.houses.every((a, i) => world.houses.every((b, j) => i >= j
+    || Math.abs(a.x - b.x) >= (a.w + b.w) / 2 + 20
+    || Math.abs(a.y - b.y) >= (a.h + b.h) / 2 + 20)));
   check('music-modes', ValeAudio.modeFor('vale', 1) === 'vale-day'
     && ValeAudio.modeFor('vale', 0) === 'vale-night'
     && ValeAudio.modeFor('heaven', 0) === 'heaven'

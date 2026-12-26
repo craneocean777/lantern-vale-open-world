@@ -372,24 +372,30 @@ function buildHouses(rng) {
   const colliders = [];
   for (const town of TOWNS) {
     // A ring of homes around each plaza, plus one larger inn with a sign.
+    // Houses keep a lane between them: bounding boxes never overlap, and
+    // a slot that cannot fit clear of roads, water and neighbours is
+    // simply left empty rather than stacked.
     const count = 9;
+    const placed = [];
     for (let i = 0; i < count; i++) {
-      // Keep every house off the roads so town exits always stay open.
-      let angle = (i / count) * Math.PI * 2 + rng() * 0.35;
-      let x = town.x;
-      let y = town.y;
-      for (let attempt = 0; attempt < 24; attempt++) {
-        const radius = 245 + rng() * 80;
-        x = town.x + Math.cos(angle) * radius;
-        y = town.y + Math.sin(angle) * radius * 0.8;
-        if (roadDistance(x, y) > 165 && !isWater(x, y)) break;
-        angle += 0.31;
-      }
       const w = 104 + rng() * 44;
       const h = 84 + rng() * 30;
-      houses.push({ x, y, w, h, roof: town.roof, wall: ['#f3e5c8', '#ecd9b8', '#f7ecd4'][i % 3],
+      let spot = null;
+      for (let attempt = 0; attempt < 40 && !spot; attempt++) {
+        const angle = (i / count) * Math.PI * 2 + (attempt % 8) * 0.09;
+        const radius = 255 + Math.floor(attempt / 8) * 75 + rng() * 30;
+        const x = town.x + Math.cos(angle) * radius;
+        const y = town.y + Math.sin(angle) * radius * 0.8;
+        if (roadDistance(x, y) <= 165 || isWater(x, y)) continue;
+        const overlaps = placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 + 38
+          && Math.abs(p.y - y) < (p.h + h) / 2 + 38);
+        if (!overlaps) spot = { x, y };
+      }
+      if (!spot) continue;
+      placed.push({ ...spot, w, h });
+      houses.push({ ...spot, w, h, roof: town.roof, wall: ['#f3e5c8', '#ecd9b8', '#f7ecd4'][i % 3],
         inn: i === 0, town: town.id, seed: rng() * 100 });
-      colliders.push({ x, y: y + 6, r: Math.max(w, h) * 0.36 });
+      colliders.push({ x: spot.x, y: spot.y + 6, r: Math.max(w, h) * 0.36 });
     }
   }
   return { houses, colliders };
