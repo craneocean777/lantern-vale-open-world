@@ -1468,6 +1468,25 @@ function runSelfTest() {
   state.coins = 0;
   loadSave();
   check('qa-save-load', state.coins === coinsBefore && state.finished === true);
+  // Monkey walk: thousands of random steps from spawn must never end in
+  // water, outside the world, or inside a collider.
+  let fuzzOk = true;
+  let fx = 1150;
+  let fy = 3550;
+  let seed = 12345;
+  const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 6000; i++) {
+    const angle = rand() * Math.PI * 2;
+    const nx = fx + Math.cos(angle) * 34;
+    const ny = fy + Math.sin(angle) * 34;
+    if (!collides(nx, fy, 17)) fx = nx;
+    if (!collides(fx, ny, 17)) fy = ny;
+    if (isWater(fx, fy) || fx < 70 || fy < 70 || fx > WORLD.width - 70 || fy > WORLD.height - 70) {
+      fuzzOk = false;
+      break;
+    }
+  }
+  check('qa-fuzz-walk', fuzzOk);
   check('music-modes', ValeAudio.modeFor('vale', 1) === 'vale-day'
     && ValeAudio.modeFor('vale', 0) === 'vale-night'
     && ValeAudio.modeFor('heaven', 0) === 'heaven'
