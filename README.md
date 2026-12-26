@@ -18,20 +18,14 @@ festival lanterns.
 
 Exploration is the point. Moss sprites hop out of the groves at you —
 swing your lantern (Space / click) to knock them back and scatter them
-into leaves for coins, motes and hearts; about one in thirty is a rare
-**golden sprite** worth a fortune. Twelve **hidden curios** and six
-**hidden places** (a whispering cave, a ledge behind the waterfall, a
-lake isle reached by stepping stones, a snowfield hot spring, a buried
-sun shrine that wakes with its beacon, a watchtower that only shows its
-lantern after dark) appear on no map and no quest route — they glimmer
-and chime only when you wander close. A journal (**J**) tracks twelve
-achievements, the hidden ones shown as `???` with a clue, alongside 30
-glowshards, 12 vista postcards, 9 landmarks, a day/night cycle with
-fireflies, rain and snow, generated WebAudio sound, a minimap and full
-valley map with a dotted quest route, and a self-saving journey. And
-rumour says the vale is not all there is: something waits above it, and
-something else below. The townsfolk drop hints; the journal keeps the
-clues. Neither place is on any map.
+into leaves for coins, motes and hearts. Beyond the road, the valley
+keeps things the map does not mention: they glimmer and chime only when
+you wander close, and the townsfolk trade rumours about them. A journal
+(**J**) tracks your achievements — some entries stay `???` until the
+moment they happen — alongside 30 glowshards, 12 vista postcards, 9
+landmarks, a day/night cycle with fireflies, rain and snow, generated
+WebAudio sound, a minimap and full valley map with a dotted quest
+route, and a self-saving journey.
 
 ## Run it
 
@@ -64,15 +58,14 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 - `game/src/render.js` — the canvas painter: world, characters, light.
 - `game/src/hud.js` — vitals, quest tracker, minimap and full map.
 - `game/src/quests.js` — quest guidance and completion checks.
-- `game/src/secrets.js` — hidden curios, hidden places, achievements.
-- `game/src/realms.js` — the two realms no map contains.
-- `game/src/main.js` — game logic: movement, cart, combat, secrets, saving.
+- `game/src/secrets.js` — off-map discoveries and the achievement journal.
+- `game/src/realms.js` — regions beyond the valley map.
+- `game/src/main.js` — game logic: movement, cart, combat, exploration, saving.
 - `game/src/input.js`, `game/src/audio.js` — keyboard/mouse, synth sound.
 - `main.ts` — hands the game in with `vendor/makefun-game.ts`.
-- `screenshots/` — four real renders (`?shot=cover|combat|map|heaven`
-  stages each moment in the game itself; `?test=1` runs a 29-check
-  self-test covering movement, quests, combat, secrets, both hidden
-  realms and old saves).
+- `screenshots/` — four real renders (`?shot=cover|combat|map|dunes`
+  stages each moment in the game itself; `?test=1` runs a self-test
+  covering movement, quests, combat, exploration and old saves).
 
 ---
 

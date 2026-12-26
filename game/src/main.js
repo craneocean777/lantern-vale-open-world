@@ -1151,7 +1151,7 @@ function applyShotPreset(name) {
     state.cart.y = 2150;
     const [first, second, third] = state.sprites;
     Object.assign(first, { x: 1830, y: 2040, homeX: 1830, homeY: 2040, hp: 2, golden: false, dispersed: false });
-    Object.assign(second, { x: 1870, y: 2130, homeX: 1870, homeY: 2130, hp: 5, maxHp: 5, golden: true, dispersed: false });
+    Object.assign(second, { x: 1870, y: 2130, homeX: 1870, homeY: 2130, hp: 3, maxHp: 3, golden: false, dispersed: false });
     Object.assign(third, { x: 1605, y: 2145, homeX: 1605, homeY: 2145, hp: 3, golden: false, dispersed: false });
     state.drops = [
       { kind: 'coins', amount: 12, x: 1760, y: 2100, phase: 1 },
