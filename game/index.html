@@ -62,6 +62,7 @@
       <button type="button" data-key="e" aria-label="Talk and interact">E</button>
       <button type="button" data-key="f" aria-label="Cart">🛒</button>
       <button type="button" data-key="m" aria-label="Map">🗺️</button>
+      <button type="button" data-key="j" aria-label="Journal">📖</button>
     </div>
   </div>
 </main>
@@ -83,10 +84,12 @@
       ev.preventDefault();
       key('keydown', btn.dataset.key);
     }, { passive: false });
-    btn.addEventListener('touchend', function (ev) {
-      ev.preventDefault();
-      key('keyup', btn.dataset.key);
-    }, { passive: false });
+    ['touchend', 'touchcancel'].forEach(function (type) {
+      btn.addEventListener(type, function (ev) {
+        ev.preventDefault();
+        key('keyup', btn.dataset.key);
+      }, { passive: false });
+    });
   });
   var stick = document.getElementById('touch-stick');
   var knob = document.getElementById('touch-knob');
@@ -99,10 +102,19 @@
       held[k] = want[k];
     }
   }
+  var stickTouchId = null;
   function onTouch(ev) {
     ev.preventDefault();
     var rect = stick.getBoundingClientRect();
-    var t = ev.touches[0];
+    var t = null;
+    for (var i = 0; i < ev.changedTouches.length; i++) {
+      if (stickTouchId === null || ev.changedTouches[i].identifier === stickTouchId) {
+        t = ev.changedTouches[i];
+        stickTouchId = t.identifier;
+        break;
+      }
+    }
+    if (!t) return;
     var dx = (t.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
     var dy = (t.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
     var len = Math.hypot(dx, dy) || 1;
@@ -112,11 +124,18 @@
   }
   stick.addEventListener('touchstart', onTouch, { passive: false });
   stick.addEventListener('touchmove', onTouch, { passive: false });
-  stick.addEventListener('touchend', function (ev) {
-    ev.preventDefault();
-    knob.style.transform = '';
-    setDir(0, 0);
-  }, { passive: false });
+  ['touchend', 'touchcancel'].forEach(function (type) {
+    stick.addEventListener(type, function (ev) {
+      ev.preventDefault();
+      for (var i = 0; i < ev.changedTouches.length; i++) {
+        if (ev.changedTouches[i].identifier === stickTouchId) {
+          stickTouchId = null;
+          knob.style.transform = '';
+          setDir(0, 0);
+        }
+      }
+    }, { passive: false });
+  });
 })();
 </script>
 <script type="module" src="src/main.js"></script>
