@@ -233,3 +233,13 @@ button:active { transform: translateY(0); }
   #touch-buttons { bottom: 18px; right: 12px; }
   #touch-buttons button { width: 50px; height: 50px; font-size: 19px; }
 }
+
+/* Dialogue always sits above the touch controls, and shrinks on
+   portrait phones so it never swallows the screen. */
+#dialogue { z-index: 30; }
+#touch-controls { z-index: 10; }
+@media (orientation: portrait) {
+  #dialogue { width: 96%; bottom: 8px; padding: 10px 14px 8px; }
+  #dialogue-text { font-size: 14px; line-height: 1.35; }
+  #dialogue-name { font-size: 11px; }
+}
