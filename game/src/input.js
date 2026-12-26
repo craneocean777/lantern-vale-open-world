@@ -1,12 +1,14 @@
 // Lantern Vale — keyboard and mouse. Held keys are polled each frame for
 // smooth movement; single presses (interact, map, cart) queue as events the
-// game drains. A mouse click drops a waypoint the hero can walk toward.
+// game drains. Left click swings the lantern toward the cursor; right
+// click drops a waypoint the hero can walk toward.
 
 export class Input {
   constructor(canvas) {
     this.keys = new Set();
     this.pressed = [];
     this.waypointClick = null;
+    this.attackClick = null;
     this.zoomDelta = 0;
     this.canvas = canvas;
 
@@ -19,12 +21,15 @@ export class Input {
     window.addEventListener('keyup', (event) => this.keys.delete(event.key.toLowerCase()));
     window.addEventListener('blur', () => this.keys.clear());
 
+    canvas.addEventListener('contextmenu', (event) => event.preventDefault());
     canvas.addEventListener('pointerdown', (event) => {
       const rect = canvas.getBoundingClientRect();
-      this.waypointClick = {
+      const click = {
         sx: ((event.clientX - rect.left) / rect.width) * canvas.width,
         sy: ((event.clientY - rect.top) / rect.height) * canvas.height,
       };
+      if (event.button === 2) this.waypointClick = click;
+      else this.attackClick = click;
     });
     canvas.addEventListener('wheel', (event) => {
       event.preventDefault();
@@ -56,6 +61,12 @@ export class Input {
   takeWaypointClick() {
     const click = this.waypointClick;
     this.waypointClick = null;
+    return click;
+  }
+
+  takeAttackClick() {
+    const click = this.attackClick;
+    this.attackClick = null;
     return click;
   }
 

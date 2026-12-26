@@ -74,6 +74,47 @@ export class ValeAudio {
     this.tone(1568, 0.08, 0.22, 'triangle', 0.12);
   }
 
+  // Lantern swing: a soft whoosh of falling pitch.
+  swing() {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(720, t);
+    osc.frequency.exponentialRampToValueAtTime(240, t + 0.14);
+    gain.gain.setValueAtTime(0.1, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    osc.connect(gain).connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.2);
+  }
+
+  // A sprite takes a hit, then bursts into leaves.
+  spriteHit() {
+    this.tone(520, 0, 0.1, 'square', 0.05);
+    this.tone(780, 0.04, 0.12, 'triangle', 0.1);
+  }
+
+  spriteScatter(golden = false) {
+    const notes = golden ? [784, 988, 1175, 1568, 2093] : [659, 880, 1175];
+    notes.forEach((f, i) => this.tone(f, i * 0.07, 0.32, 'triangle', 0.13));
+  }
+
+  // The faint chime that says a secret is near.
+  secretNear() {
+    this.tone(1760, 0, 0.5, 'sine', 0.035);
+    this.tone(2637, 0.12, 0.6, 'sine', 0.025);
+  }
+
+  secretFound() {
+    [1046, 1318, 1568, 2093].forEach((f, i) => this.tone(f, i * 0.09, 0.5, 'sine', 0.12));
+  }
+
+  achievement() {
+    [587, 880, 1175, 880, 1568].forEach((f, i) => this.tone(f, i * 0.1, 0.45, 'triangle', 0.14));
+  }
+
   // Sparse birdsong by day, crickets by night, called from the game loop.
   ambient(dt, daylight) {
     if (!this.ctx || this.muted) return;

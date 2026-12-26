@@ -4,6 +4,7 @@
 
 import { WORLD, TOWNS, LANDMARKS, BEACONS } from './world-data.js';
 import { worldToScreen } from './render.js';
+import { CURIOS, SECRET_PLACES, ACHIEVEMENTS } from './secrets.js';
 
 function panel(ctx, x, y, w, h, radius = 14) {
   ctx.fillStyle = 'rgba(18,25,46,0.82)';
@@ -22,9 +23,11 @@ export function drawHud(ctx, state, world, view) {
   drawMinimap(ctx, state, world, view);
   drawEdgeArrow(ctx, state, view);
   drawBanner(ctx, state, view);
+  drawAchievementToast(ctx, state, view);
   drawPrompt(ctx, state, view);
   drawControlsHint(ctx, view);
   if (state.mapOpen) drawFullMap(ctx, state, world, view);
+  if (state.journalOpen) drawJournal(ctx, state, view);
   if (state.paused) drawCentreCard(ctx, view, 'Paused', 'Press P to keep exploring · N mutes sound');
   if (state.finished && !state.mapOpen) {
     drawCentreCard(ctx, view, '✦ Festival of Lanterns ✦',
@@ -33,7 +36,7 @@ export function drawHud(ctx, state, world, view) {
 }
 
 function drawVitals(ctx, state) {
-  panel(ctx, 16, 14, 252, 86);
+  panel(ctx, 16, 14, 252, 108);
   // Hearts.
   for (let i = 0; i < state.player.maxHearts; i++) {
     const x = 40 + i * 34;
@@ -66,34 +69,42 @@ function drawVitals(ctx, state) {
   ctx.fillText(`✦ ${state.shardsFound}/30`, 104, 94);
   ctx.fillStyle = '#bfe0ea';
   ctx.fillText(`▣ ${state.vistasFound.size}/12`, 182, 94);
+  // Exploration progress: secrets and achievements, always in view.
+  ctx.font = '700 13px system-ui, sans-serif';
+  ctx.fillStyle = '#f2c9d8';
+  ctx.fillText(`🤫 ${state.curiosFound.size}/${CURIOS.length}`, 28, 114);
+  ctx.fillStyle = '#a8d8c8';
+  ctx.fillText(`🧭 ${state.placesFound.size}/${SECRET_PLACES.length}`, 104, 114);
+  ctx.fillStyle = '#ffd68c';
+  ctx.fillText(`🏆 ${state.achievements.size}/${ACHIEVEMENTS.length} · J journal`, 168, 114);
 }
 
 function drawQuestTracker(ctx, state) {
   const quest = state.currentQuest;
   const w = 372;
-  panel(ctx, 16, 112, w, quest ? 122 : 62);
+  panel(ctx, 16, 132, w, quest ? 122 : 62);
   ctx.textAlign = 'left';
   if (!quest) {
     ctx.fillStyle = '#ffd68c';
     ctx.font = '800 16px system-ui, sans-serif';
-    ctx.fillText('✦ The vale is lit ✦', 32, 140);
+    ctx.fillText('✦ The vale is lit ✦', 32, 160);
     ctx.fillStyle = '#e8e2cf';
     ctx.font = '14px system-ui, sans-serif';
-    ctx.fillText('Free exploration: shards, vistas and five towns await.', 32, 162);
+    ctx.fillText('Free exploration: secrets, sprites and five towns await.', 32, 182);
     return;
   }
   ctx.fillStyle = '#ffd68c';
   ctx.font = '800 15px system-ui, sans-serif';
-  ctx.fillText(quest.title.toUpperCase(), 32, 138);
+  ctx.fillText(quest.title.toUpperCase(), 32, 158);
   ctx.fillStyle = '#fdf6e3';
   ctx.font = '15px system-ui, sans-serif';
-  wrapText(ctx, state.questBrief, 32, 162, w - 32, 20, 3);
+  wrapText(ctx, state.questBrief, 32, 182, w - 32, 20, 3);
   ctx.fillStyle = '#b9c2dc';
   ctx.font = '700 13px system-ui, sans-serif';
   const distance = state.questTarget
     ? Math.round(Math.hypot(state.questTarget.x - state.player.x, state.questTarget.y - state.player.y) / 10)
     : 0;
-  ctx.fillText(`➤ ${state.questTarget ? state.questTarget.label : ''} · ${distance} m`, 32, 222);
+  ctx.fillText(`➤ ${state.questTarget ? state.questTarget.label : ''} · ${distance} m`, 32, 242);
 }
 
 function wrapText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
@@ -296,7 +307,7 @@ function drawEdgeArrow(ctx, state, view) {
   const angle = Math.atan2(p.y - cy, p.x - cx);
   const ax = Math.max(margin, Math.min(view.width - margin, p.x));
   // Keep the arrow clear of the vitals and quest panels in the top-left.
-  const topMargin = ax < 430 ? 268 : margin + 40;
+  const topMargin = ax < 430 ? 288 : margin + 40;
   const ay = Math.max(topMargin, Math.min(view.height - margin, p.y));
   ctx.save();
   ctx.translate(ax, ay);
@@ -350,13 +361,99 @@ function drawPrompt(ctx, state, view) {
 function drawControlsHint(ctx, view) {
   ctx.fillStyle = 'rgba(18,25,46,0.66)';
   ctx.beginPath();
-  ctx.roundRect(16, view.height - 42, 560, 30, 15);
+  ctx.roundRect(16, view.height - 42, 700, 30, 15);
   ctx.fill();
   ctx.fillStyle = '#d8deee';
   ctx.font = '600 13px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('WASD move · Shift run · E interact · F cart · M map · click waypoint · wheel zoom · P pause',
+  ctx.fillText('WASD move · Space/click swing lantern · E interact · F cart · M map · J journal · right-click waypoint · P pause',
     30, view.height - 22);
+}
+
+// Achievement pop-up, top centre under the banner line.
+function drawAchievementToast(ctx, state, view) {
+  const toast = state.achievementToast;
+  if (!toast || toast.alpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, toast.alpha);
+  const w = 430;
+  const x = (view.width - w) / 2;
+  panel(ctx, x, 168, w, 64, 16);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd68c';
+  ctx.font = '800 13px system-ui, sans-serif';
+  ctx.fillText('🏆 ACHIEVEMENT UNLOCKED', view.width / 2, 192);
+  ctx.fillStyle = '#fff3d6';
+  ctx.font = '800 20px Georgia, serif';
+  ctx.fillText(`${toast.icon} ${toast.name}`, view.width / 2, 218);
+  ctx.restore();
+}
+
+// The explorer's journal (J): achievements with hidden ones as ??? plus a
+// clue, and the secret counts with the next curio clue when one remains.
+function drawJournal(ctx, state, view) {
+  ctx.fillStyle = 'rgba(10,14,30,0.72)';
+  ctx.fillRect(0, 0, view.width, view.height);
+  const w = 860;
+  const h = 596;
+  const x = (view.width - w) / 2;
+  const y = (view.height - h) / 2;
+  panel(ctx, x, y, w, h, 20);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff3d6';
+  ctx.font = '800 30px Georgia, serif';
+  ctx.fillText('Explorer\u2019s Journal', view.width / 2, y + 46);
+  ctx.font = '700 15px system-ui, sans-serif';
+  ctx.fillStyle = '#ffd68c';
+  ctx.fillText(`✦ shards ${state.shardsFound}/30   ▣ vistas ${state.vistasFound.size}/12   `
+    + `🤫 curios ${state.curiosFound.size}/${CURIOS.length}   🧭 hidden places ${state.placesFound.size}/${SECRET_PLACES.length}   `
+    + `🏮 sprites scattered ${state.spritesScattered}`, view.width / 2, y + 76);
+  // Two columns of achievements.
+  ACHIEVEMENTS.forEach((achievement, index) => {
+    const col = index % 2;
+    const row = Math.floor(index / 2);
+    const ax = x + 36 + col * (w / 2 - 18);
+    const ay = y + 116 + row * 62;
+    const earned = state.achievements.has(achievement.id);
+    ctx.save();
+    ctx.globalAlpha = earned ? 1 : 0.62;
+    ctx.fillStyle = earned ? 'rgba(255,209,102,0.14)' : 'rgba(255,255,255,0.05)';
+    ctx.beginPath();
+    ctx.roundRect(ax, ay - 26, w / 2 - 54, 52, 12);
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.font = '800 16px system-ui, sans-serif';
+    ctx.fillStyle = earned ? '#ffd166' : '#b9c2dc';
+    const title = earned || !achievement.hidden
+      ? `${achievement.icon} ${achievement.name}${earned ? ' ✓' : ''}`
+      : '❓ ???';
+    ctx.fillText(title, ax + 14, ay - 4);
+    ctx.font = '13px system-ui, sans-serif';
+    ctx.fillStyle = '#e8e2cf';
+    const body = earned || !achievement.hidden ? achievement.text : achievement.clue;
+    wrapText(ctx, body, ax + 14, ay + 16, w / 2 - 82, 16, 2);
+    ctx.restore();
+  });
+  // Footer: found places by name, and a clue for the last curio.
+  ctx.textAlign = 'center';
+  ctx.font = '700 14px system-ui, sans-serif';
+  ctx.fillStyle = '#a8d8c8';
+  const foundNames = SECRET_PLACES.filter((p) => state.placesFound.has(p.id)).map((p) => p.name);
+  ctx.fillText(foundNames.length
+    ? `Discovered: ${foundNames.join(' · ')}`
+    : 'No hidden places discovered yet — leave the road and listen for a chime.',
+  view.width / 2, y + h - 52);
+  const remaining = CURIOS.filter((c) => !state.curiosFound.has(c.id));
+  ctx.fillStyle = '#f2c9d8';
+  ctx.fillText(remaining.length === 1
+    ? `Last curio clue: ${remaining[0].clue}`
+    : remaining.length === 0
+      ? 'Every curio found. The cabinet is full.'
+      : 'Curios glimmer and chime only when you wander close. None are on the map.',
+  view.width / 2, y + h - 28);
+  ctx.fillStyle = '#b9c2dc';
+  ctx.font = '600 13px system-ui, sans-serif';
+  ctx.fillText('press J to close', view.width / 2, y + h - 8);
 }
 
 function drawCentreCard(ctx, view, title, subtitle) {

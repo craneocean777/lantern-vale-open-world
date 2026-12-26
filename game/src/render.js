@@ -5,6 +5,7 @@
 // game ships no image files at all.
 
 import { TOWNS, LANDMARKS, BEACONS, VISTAS, CHECKPOINTS } from './world-data.js';
+import { CURIOS, SECRET_PLACES } from './secrets.js';
 
 export function worldToScreen(view, x, y) {
   return {
@@ -40,6 +41,7 @@ export function drawWorld(ctx, state, world, view) {
   drawGroundDecor(ctx, world, view, rect);
   drawCheckpoints(ctx, state, view);
   drawShardsAndVistas(ctx, state, world, view, rect);
+  drawCuriosAndDrops(ctx, state, view, rect);
 
   // One y-sorted pass for everything that stands up in the world.
   const standing = [];
@@ -60,6 +62,11 @@ export function drawWorld(ctx, state, world, view) {
   for (const beacon of BEACONS) {
     standing.push({ y: beacon.y + 30, draw: () => drawBeacon(ctx, beacon, state, view) });
   }
+  for (const place of SECRET_PLACES) {
+    if (place.x < rect.left - 220 || place.x > rect.right + 220) continue;
+    if (place.y < rect.top - 220 || place.y > rect.bottom + 220) continue;
+    standing.push({ y: place.y + 40, draw: () => drawSecretPlace(ctx, place, state, view) });
+  }
   for (const post of world.lanterns) {
     if (post.x < rect.left || post.x > rect.right || post.y < rect.top || post.y > rect.bottom) continue;
     standing.push({ y: post.y, draw: () => drawLanternPost(ctx, post, state, view) });
@@ -68,6 +75,7 @@ export function drawWorld(ctx, state, world, view) {
     standing.push({ y: npc.y, draw: () => drawPerson(ctx, npc, state, view, false) });
   }
   for (const sprite of state.sprites) {
+    if (sprite.dispersed) continue;
     standing.push({ y: sprite.y, draw: () => drawMossSprite(ctx, sprite, state, view) });
   }
   if (!state.player.inCart) {
@@ -249,6 +257,217 @@ function drawShardsAndVistas(ctx, state, world, view, rect) {
     ctx.lineTo(p.x + 14 * s, p.y - 12 * s);
     ctx.fill();
   }
+}
+
+// Hidden curios: invisible from afar, a faint glimmer and a small chest
+// only when the hero is already close. Drops from scattered sprites bob
+// on the ground until collected.
+function drawCuriosAndDrops(ctx, state, view, rect) {
+  const player = state.player;
+  for (const curio of CURIOS) {
+    if (state.curiosFound.has(curio.id)) continue;
+    const distance = Math.hypot(curio.x - player.x, curio.y - player.y);
+    if (distance > 330) continue;
+    const p = worldToScreen(view, curio.x, curio.y);
+    const s = view.zoom;
+    const reveal = Math.max(0, 1 - distance / 330);
+    ctx.save();
+    ctx.globalAlpha = 0.25 + reveal * 0.75;
+    const pulse = 0.7 + Math.sin(state.time * 3.4 + curio.x) * 0.3;
+    const glow = ctx.createRadialGradient(p.x, p.y - 12 * s, 2, p.x, p.y - 12 * s, 56 * s * pulse);
+    glow.addColorStop(0, 'rgba(255,240,190,0.9)');
+    glow.addColorStop(1, 'rgba(255,240,190,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 12 * s, 56 * s * pulse, 0, Math.PI * 2);
+    ctx.fill();
+    shadowEllipse(ctx, p.x, p.y + 12 * s, 22 * s, 7 * s, 0.3);
+    ctx.fillStyle = '#7a4a26';
+    ctx.beginPath();
+    ctx.roundRect(p.x - 20 * s, p.y - 12 * s, 40 * s, 24 * s, 5 * s);
+    ctx.fill();
+    ctx.fillStyle = '#96602f';
+    ctx.beginPath();
+    ctx.roundRect(p.x - 20 * s, p.y - 22 * s, 40 * s, 13 * s, [7 * s, 7 * s, 2 * s, 2 * s]);
+    ctx.fill();
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(p.x - 4 * s, p.y - 14 * s, 8 * s, 11 * s);
+    ctx.font = `${19 * s}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(curio.icon, p.x, p.y - 30 * s + Math.sin(state.time * 2.6) * 3 * s);
+    ctx.restore();
+  }
+  for (const drop of state.drops) {
+    if (drop.x < rect.left || drop.x > rect.right || drop.y < rect.top || drop.y > rect.bottom) continue;
+    const p = worldToScreen(view, drop.x, drop.y);
+    const s = view.zoom;
+    const bob = Math.sin(state.time * 4 + drop.phase) * 5;
+    shadowEllipse(ctx, p.x, p.y + 12 * s, 13 * s, 5 * s, 0.28);
+    if (drop.kind === 'coins') {
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y + bob * s, 11 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#b8860b';
+      ctx.lineWidth = 2.4 * s;
+      ctx.stroke();
+      ctx.fillStyle = '#8a5a10';
+      ctx.font = `900 ${13 * s}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('◉', p.x, p.y + bob * s + 4.5 * s);
+    } else if (drop.kind === 'heart') {
+      ctx.fillStyle = '#ff5d73';
+      const y = p.y + bob * s;
+      ctx.beginPath();
+      ctx.moveTo(p.x, y + 11 * s);
+      ctx.bezierCurveTo(p.x - 15 * s, y - 3 * s, p.x - 7 * s, y - 15 * s, p.x, y - 6 * s);
+      ctx.bezierCurveTo(p.x + 7 * s, y - 15 * s, p.x + 15 * s, y - 3 * s, p.x, y + 11 * s);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#ffe9b0';
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y + bob * s - 13 * s);
+      ctx.lineTo(p.x + 8 * s, p.y + bob * s);
+      ctx.lineTo(p.x, p.y + bob * s + 13 * s);
+      ctx.lineTo(p.x - 8 * s, p.y + bob * s);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+}
+
+// The six hidden places, each drawn as a small scene of its own. Their
+// names appear only after discovery — before that, they are just places.
+function drawSecretPlace(ctx, place, state, view) {
+  const p = worldToScreen(view, place.x, place.y);
+  const s = view.zoom;
+  const found = state.placesFound.has(place.id);
+  if (place.kind === 'cave') {
+    ctx.fillStyle = '#6b7a72';
+    ctx.beginPath();
+    ctx.moveTo(p.x - 95 * s, p.y + 34 * s);
+    ctx.quadraticCurveTo(p.x - 70 * s, p.y - 105 * s, p.x, p.y - 118 * s);
+    ctx.quadraticCurveTo(p.x + 78 * s, p.y - 100 * s, p.x + 95 * s, p.y + 34 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#5a6a60';
+    ctx.beginPath();
+    ctx.ellipse(p.x - 34 * s, p.y - 62 * s, 34 * s, 22 * s, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#141a16';
+    ctx.beginPath();
+    ctx.moveTo(p.x - 34 * s, p.y + 34 * s);
+    ctx.quadraticCurveTo(p.x - 36 * s, p.y - 46 * s, p.x, p.y - 52 * s);
+    ctx.quadraticCurveTo(p.x + 36 * s, p.y - 46 * s, p.x + 34 * s, p.y + 34 * s);
+    ctx.closePath();
+    ctx.fill();
+    if (found) drawLanternGlow(ctx, p.x, p.y - 6 * s, s * 1.1, state);
+  } else if (place.kind === 'falls-path') {
+    ctx.fillStyle = '#8d9a90';
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath();
+      ctx.ellipse(p.x + (i - 2) * 30 * s, p.y + 26 * s - Math.abs(i - 2) * 7 * s,
+        19 * s, 11 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(230,245,250,0.75)';
+    for (let i = 0; i < 7; i++) {
+      const drift = Math.sin(state.time * 1.8 + i * 1.7) * 8 * s;
+      ctx.beginPath();
+      ctx.arc(p.x + (i - 3) * 24 * s + drift, p.y - 14 * s - (i % 3) * 13 * s, 13 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (place.kind === 'isle') {
+    // One leaning tree and a ring of white stones.
+    ctx.strokeStyle = '#6e5133';
+    ctx.lineWidth = 9 * s;
+    ctx.beginPath();
+    ctx.moveTo(p.x - 6 * s, p.y + 16 * s);
+    ctx.quadraticCurveTo(p.x + 4 * s, p.y - 42 * s, p.x + 22 * s, p.y - 74 * s);
+    ctx.stroke();
+    ctx.fillStyle = '#4d8a3f';
+    for (const [dx, dy, r] of [[22, -92, 40], [-6, -76, 30], [48, -74, 28]]) {
+      ctx.beginPath();
+      ctx.arc(p.x + dx * s, p.y + dy * s, r * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#e8e2cf';
+    for (let i = 0; i < 8; i++) {
+      const angle = (i / 8) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.ellipse(p.x + Math.cos(angle) * 58 * s, p.y + 22 * s + Math.sin(angle) * 17 * s,
+        9 * s, 6 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (found) drawLanternGlow(ctx, p.x, p.y - 30 * s, s * 1.2, state);
+  } else if (place.kind === 'spring') {
+    ctx.fillStyle = '#c7d3de';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 8 * s, 96 * s, 44 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const water = ctx.createRadialGradient(p.x, p.y, 6, p.x, p.y, 84 * s);
+    water.addColorStop(0, '#9fe0dc');
+    water.addColorStop(1, '#4fa8b8');
+    ctx.fillStyle = water;
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 4 * s, 82 * s, 36 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    for (let i = 0; i < 6; i++) {
+      const rise = ((state.time * 14 + i * 23) % 64) * s;
+      ctx.beginPath();
+      ctx.arc(p.x + (i - 2.5) * 26 * s + Math.sin(state.time + i) * 6 * s,
+        p.y - 8 * s - rise, (9 + rise * 0.12) * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (place.kind === 'shrine') {
+    const awake = state.beaconsLit.has('beacon-dune');
+    for (const dx of [-72, -36, 36, 72]) {
+      ctx.fillStyle = '#cbb27f';
+      ctx.fillRect(p.x + (dx - 11) * s, p.y - 88 * s + Math.abs(dx) * 0.22 * s, 22 * s, 118 * s);
+      ctx.fillStyle = '#b39b63';
+      ctx.fillRect(p.x + (dx - 15) * s, p.y - 96 * s + Math.abs(dx) * 0.22 * s, 30 * s, 12 * s);
+    }
+    ctx.fillStyle = '#a98f5c';
+    ctx.fillRect(p.x - 88 * s, p.y - 108 * s, 176 * s, 15 * s);
+    ctx.fillStyle = awake ? '#3a2c14' : '#8a7648';
+    ctx.beginPath();
+    ctx.roundRect(p.x - 26 * s, p.y - 64 * s, 52 * s, 92 * s, [24 * s, 24 * s, 3 * s, 3 * s]);
+    ctx.fill();
+    if (awake) drawLanternGlow(ctx, p.x, p.y - 34 * s, s * 1.5, state);
+    ctx.fillStyle = '#e0b96e';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 32 * s, 104 * s, 20 * s, 0, 0, Math.PI);
+    ctx.fill();
+  } else if (place.kind === 'watchtower') {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(0.045);
+    ctx.fillStyle = '#8a7a68';
+    ctx.beginPath();
+    ctx.moveTo(-34 * s, 38 * s);
+    ctx.lineTo(-24 * s, -118 * s);
+    ctx.lineTo(24 * s, -118 * s);
+    ctx.lineTo(34 * s, 38 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#6e5f4f';
+    ctx.fillRect(-38 * s, -140 * s, 76 * s, 26 * s);
+    ctx.fillStyle = '#57493a';
+    ctx.beginPath();
+    ctx.moveTo(-46 * s, -140 * s);
+    ctx.lineTo(0, -178 * s);
+    ctx.lineTo(46 * s, -140 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#2e2620';
+    ctx.fillRect(-11 * s, -104 * s, 22 * s, 30 * s);
+    ctx.restore();
+    if (state.daylight < 0.3 || found) {
+      drawLanternGlow(ctx, p.x, p.y - 128 * s, s * 1.6, state);
+    }
+  }
+  if (found) drawNameLabel(ctx, `🧭 ${place.name}`, p.x, p.y + 62 * s, s * 0.9, 0.92);
 }
 
 function drawDecor(ctx, item, view) {
@@ -801,6 +1020,27 @@ function drawPlayer(ctx, state, view) {
   ctx.quadraticCurveTo(p.x - player.facing * 22 * s, p.y - 16 * s, p.x - player.facing * 6 * s, p.y - 24 * s);
   ctx.closePath();
   ctx.fill();
+  // Lantern swing: a bright arc sweeping through the swing direction.
+  if (player.swingTimer > 0) {
+    const progress = 1 - player.swingTimer / 0.24;
+    const sweep = player.swingAngle - 1.15 + progress * 2.3;
+    ctx.save();
+    ctx.globalAlpha = 0.85 * (1 - progress * 0.5);
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 13 * s;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 18 * s, 92 * s, player.swingAngle - 1.15, sweep);
+    ctx.stroke();
+    ctx.strokeStyle = '#fff3d6';
+    ctx.lineWidth = 5 * s;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 18 * s, 92 * s, Math.max(player.swingAngle - 1.15, sweep - 0.7), sweep);
+    ctx.stroke();
+    ctx.restore();
+    drawLanternGlow(ctx,
+      p.x + Math.cos(sweep) * 96 * s, p.y - 18 * s + Math.sin(sweep) * 96 * s, s * 1.3, state);
+  }
   // The hero's own lantern, always lit.
   drawLanternGlow(ctx, p.x + player.facing * 24 * s, p.y - 8 * s, s * 0.95, state);
   if (player.hurtFlash > 0) {
@@ -919,16 +1159,41 @@ function drawMossSprite(ctx, sprite, state, view) {
   const s = view.zoom;
   const squash = 1 + Math.sin(state.time * 6 + sprite.phase) * 0.12;
   shadowEllipse(ctx, p.x, p.y + 16 * s, 22 * s, 7 * s, 0.3);
-  ctx.fillStyle = '#5da34c';
+  if (sprite.golden) {
+    const glow = ctx.createRadialGradient(p.x, p.y - 10 * s, 2, p.x, p.y - 10 * s, 62 * s);
+    glow.addColorStop(0, 'rgba(255,215,110,0.85)');
+    glow.addColorStop(1, 'rgba(255,215,110,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 10 * s, 62 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = sprite.hitFlash > 0.4 ? '#ffffff'
+    : sprite.golden ? '#e8b93e' : '#5da34c';
   ctx.beginPath();
   ctx.ellipse(p.x, p.y - 8 * s, 24 * s * squash, 22 * s / squash, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = '#4d8a3f';
+  ctx.fillStyle = sprite.golden ? '#c99327' : '#4d8a3f';
   for (let i = 0; i < 5; i++) {
     const angle = sprite.phase + i * 1.25;
     ctx.beginPath();
     ctx.arc(p.x + Math.cos(angle) * 16 * s, p.y - 24 * s + Math.sin(angle) * 6 * s, 8 * s, 0, Math.PI * 2);
     ctx.fill();
+  }
+  if (sprite.golden) {
+    ctx.fillStyle = '#fff3d6';
+    ctx.font = `${15 * s}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('✨', p.x, p.y - 40 * s + Math.sin(state.time * 4) * 3 * s);
+  }
+  // Little health pips once a sprite has taken a hit.
+  if (sprite.hp < sprite.maxHp) {
+    for (let i = 0; i < sprite.maxHp; i++) {
+      ctx.fillStyle = i < sprite.hp ? '#ffd166' : 'rgba(30,40,30,0.45)';
+      ctx.beginPath();
+      ctx.arc(p.x + (i - (sprite.maxHp - 1) / 2) * 11 * s, p.y - 46 * s, 3.6 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   ctx.fillStyle = '#fff';
   ctx.beginPath();

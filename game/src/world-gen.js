@@ -17,6 +17,13 @@ export const LAKE = { x: 3500, y: 2220, rx: 660, ry: 440 };
 export const RIVER = [[2350, 560], [2420, 980], [2560, 1420], [2720, 1820], [2920, 2080], [3120, 2200]];
 // Where roads cross the water, bridges carry you over.
 export const BRIDGES = [{ x: 2610, y: 2050, r: 150 }, { x: 3350, y: 2620, r: 130 }];
+// A hidden isle in Mirror Lake, reached by stepping stones from the south
+// shore — walkable, but on no map and no road.
+export const LAKE_ISLE = { x: 3550, y: 2150, r: 120 };
+export const STEPPING_STONES = [
+  { x: 3520, y: 2560, r: 62 }, { x: 3545, y: 2450, r: 58 },
+  { x: 3525, y: 2350, r: 58 }, { x: 3545, y: 2260, r: 62 },
+];
 
 export function distanceToSegment(px, py, ax, ay, bx, by) {
   const dx = bx - ax;
@@ -44,6 +51,10 @@ export function isWater(x, y) {
   if (lakeNorm < 1) {
     for (const bridge of BRIDGES) {
       if (Math.hypot(x - bridge.x, y - bridge.y) < bridge.r) return false;
+    }
+    if (Math.hypot(x - LAKE_ISLE.x, y - LAKE_ISLE.y) < LAKE_ISLE.r) return false;
+    for (const stone of STEPPING_STONES) {
+      if (Math.hypot(x - stone.x, y - stone.y) < stone.r) return false;
     }
     return true;
   }
@@ -169,6 +180,25 @@ function paintRiverAndLake(ctx) {
   ctx.beginPath();
   RIVER.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x - 12, y) : ctx.lineTo(x - 12, y)));
   ctx.stroke();
+  // The hidden isle and its stepping stones, painted over the water.
+  for (const stone of STEPPING_STONES) {
+    ctx.fillStyle = '#9aa5a8';
+    ctx.beginPath();
+    ctx.ellipse(stone.x, stone.y, stone.r * 0.82, stone.r * 0.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#b8c2c4';
+    ctx.beginPath();
+    ctx.ellipse(stone.x - 8, stone.y - 8, stone.r * 0.55, stone.r * 0.38, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#dcc98f';
+  ctx.beginPath();
+  ctx.ellipse(LAKE_ISLE.x, LAKE_ISLE.y, LAKE_ISLE.r + 22, (LAKE_ISLE.r + 22) * 0.78, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#86b464';
+  ctx.beginPath();
+  ctx.ellipse(LAKE_ISLE.x, LAKE_ISLE.y, LAKE_ISLE.r, LAKE_ISLE.r * 0.78, 0, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function paintRoads(ctx) {

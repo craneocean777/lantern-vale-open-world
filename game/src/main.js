@@ -1,7 +1,8 @@
-// Lantern Vale — game logic and the main loop. An original open world:
-// five towns across meadow, pinewood, lake, dunes and snow, joined by a
-// lantern road. Walk or drive, follow the six-chapter quest road, light
-// the beacons, and detour for glowshards and vista postcards.
+// Lantern Vale — game logic and the main loop. An original action-
+// exploration open world: five towns across meadow, pinewood, lake, dunes
+// and snow, joined by a lantern road. Walk or drive, follow the six-
+// chapter quest road, swing your lantern at moss sprites, and detour for
+// glowshards, vista postcards, hidden curios and places no map names.
 
 import { WORLD, TOWNS, PEOPLE, QUESTS, BEACONS, CHECKPOINTS, VISTAS, personHome } from './world-data.js';
 import { buildWorld, biomeAt, isWater, roadDistance } from './world-gen.js';
@@ -10,6 +11,7 @@ import { drawHud } from './hud.js';
 import { Input } from './input.js';
 import { ValeAudio } from './audio.js';
 import { questGuidance, checkQuestProgress, markerForPerson } from './quests.js';
+import { CURIOS, SECRET_PLACES, ACHIEVEMENTS, achievementById } from './secrets.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -28,10 +30,19 @@ const state = {
   biome: 'Ember Meadow',
   paused: false,
   mapOpen: false,
+  journalOpen: false,
   finished: false,
   coins: 0,
   shardsFound: 0,
   vistasFound: new Set(),
+  curiosFound: new Set(),
+  placesFound: new Set(),
+  achievements: new Set(),
+  achievementToast: null,
+  spritesScattered: 0,
+  cartDistance: 0,
+  drops: [],
+  secretChimeTimer: 0,
   townsVisited: new Set(['emberbrook']),
   beaconsLit: new Set(),
   questIndex: -1,
@@ -52,6 +63,7 @@ const state = {
   player: {
     x: 1150, y: 3620, facing: 1, facingY: 0, moving: false, phase: 0,
     hearts: 5, maxHearts: 5, stamina: 1, inCart: false, hurtFlash: 0, hurtCooldown: 0,
+    swingTimer: 0, swingCooldown: 0, swingAngle: 0,
   },
   cart: { x: 1015, y: 3650, facing: 1, wheelAngle: 0, speed: 0 },
   npcs: PEOPLE.map((person, index) => {
@@ -85,10 +97,15 @@ function makeMossSprites() {
     [4200, 2350], [4750, 3300], [5450, 3150], [4900, 1650], [3850, 1050],
     [2400, 3450], [1500, 2520], [5600, 2350], [800, 2450],
   ];
-  return dens.map(([x, y], index) => ({
-    x, y, homeX: x, homeY: y, phase: index * 2.3, lookX: 0, lookY: 0, wanderTimer: index * 0.7,
-    targetX: x, targetY: y,
-  }));
+  return dens.map(([x, y], index) => {
+    // About one sprite in thirty is golden — rare, tougher, worth it.
+    const golden = Math.random() < 0.03;
+    return {
+      x, y, homeX: x, homeY: y, phase: index * 2.3, lookX: 0, lookY: 0, wanderTimer: index * 0.7,
+      targetX: x, targetY: y, golden, hp: golden ? 5 : 3, maxHp: golden ? 5 : 3,
+      knockX: 0, knockY: 0, hitFlash: 0, dispersed: false, respawnTimer: 0,
+    };
+  });
 }
 
 function showToast(text, seconds = 3.4) {
@@ -131,6 +148,154 @@ function burst(x, y, colour, count = 16, speed = 130) {
       life: 0.75, maxLife: 0.75, size: 3 + Math.random() * 4, colour,
     });
   }
+}
+
+function unlockAchievement(id) {
+  if (state.achievements.has(id)) return;
+  state.achievements.add(id);
+  const achievement = achievementById(id);
+  state.achievementToast = { ...achievement, alpha: 4.2 };
+  audio.achievement();
+  burst(state.player.x, state.player.y - 70, '#ffd166', 30, 200);
+  saveGame();
+}
+
+// Swing the lantern in an arc. Space swings where you face; a left click
+// swings toward the cursor. Sprites take knockback, then scatter into
+// leaves and drop a reward — no more just running away.
+function swingLantern(angle = null) {
+  const player = state.player;
+  if (state.mode !== 'play' || player.inCart || state.dialogue || state.mapOpen || state.journalOpen) return;
+  if (player.swingCooldown > 0) return;
+  player.swingCooldown = 0.38;
+  player.swingTimer = 0.24;
+  player.swingAngle = angle !== null
+    ? angle
+    : Math.atan2(player.facingY, player.facing);
+  player.facing = Math.cos(player.swingAngle) >= 0 ? 1 : -1;
+  audio.swing();
+  const reach = 128;
+  for (const sprite of state.sprites) {
+    if (sprite.dispersed) continue;
+    const dx = sprite.x - player.x;
+    const dy = sprite.y - player.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance > reach) continue;
+    let diff = Math.atan2(dy, dx) - player.swingAngle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (Math.abs(diff) > 1.15 && distance > 52) continue;
+    sprite.hp -= 1;
+    sprite.hitFlash = 1;
+    const knock = sprite.golden ? 340 : 460;
+    sprite.knockX = (dx / (distance || 1)) * knock;
+    sprite.knockY = (dy / (distance || 1)) * knock;
+    burst(sprite.x, sprite.y - 18, sprite.golden ? '#ffd166' : '#8fd45e', 12, 150);
+    if (sprite.hp <= 0) scatterSprite(sprite);
+    else audio.spriteHit();
+  }
+}
+
+function scatterSprite(sprite) {
+  sprite.dispersed = true;
+  sprite.respawnTimer = 40 + Math.random() * 25;
+  state.spritesScattered += 1;
+  audio.spriteScatter(sprite.golden);
+  burst(sprite.x, sprite.y - 16, sprite.golden ? '#ffd166' : '#5da34c', sprite.golden ? 46 : 28, 210);
+  if (sprite.golden) {
+    state.drops.push({ kind: 'coins', amount: 60, x: sprite.x, y: sprite.y, phase: Math.random() * 6 });
+    state.drops.push({ kind: 'heart', amount: 1, x: sprite.x + 34, y: sprite.y + 18, phase: Math.random() * 6 });
+    showToast('✨ The GOLDEN moss sprite scatters! A rare sight — and a rich one.', 5);
+    unlockAchievement('golden-touch');
+  } else {
+    const roll = Math.random();
+    if (roll < 0.55) {
+      state.drops.push({ kind: 'coins', amount: 6 + Math.floor(Math.random() * 9), x: sprite.x, y: sprite.y, phase: Math.random() * 6 });
+    } else if (roll < 0.8) {
+      state.drops.push({ kind: 'shard-mote', amount: 1, x: sprite.x, y: sprite.y, phase: Math.random() * 6 });
+    } else {
+      state.drops.push({ kind: 'heart', amount: 1, x: sprite.x, y: sprite.y, phase: Math.random() * 6 });
+    }
+    showToast(`🏮 Moss sprite scattered! (${state.spritesScattered} so far)`);
+  }
+  unlockAchievement('first-scatter');
+  if (state.spritesScattered >= 10) unlockAchievement('moss-menace');
+  saveGame();
+}
+
+// Hidden curios glimmer and chime only when you are close; hidden places
+// announce themselves the first time you stumble into them. Neither is
+// ever marked on the map or the quest route.
+function updateSecrets(dt) {
+  const player = state.player;
+  state.secretChimeTimer = Math.max(0, state.secretChimeTimer - dt);
+  let nearSecret = false;
+  for (const curio of CURIOS) {
+    if (state.curiosFound.has(curio.id)) continue;
+    const distance = Math.hypot(curio.x - player.x, curio.y - player.y);
+    if (distance < 300) nearSecret = true;
+    if (distance < 46) {
+      state.curiosFound.add(curio.id);
+      state.coins += 15;
+      audio.secretFound();
+      burst(curio.x, curio.y - 24, '#ffe9b0', 30, 180);
+      const left = CURIOS.length - state.curiosFound.size;
+      showToast(`${curio.icon} Hidden curio found: ${curio.name}! (${state.curiosFound.size}/${CURIOS.length}, +15 coins)`
+        + (left === 1 ? ' One curio remains — think of the corner you have not searched.' : ''), 5);
+      unlockAchievement('secret-keeper');
+      if (state.curiosFound.size >= CURIOS.length) unlockAchievement('curio-cabinet');
+      saveGame();
+    }
+  }
+  for (const place of SECRET_PLACES) {
+    if (state.placesFound.has(place.id)) continue;
+    if (place.gate === 'night' && state.daylight > 0.25) continue;
+    if (place.gate === 'dune-beacon' && !state.beaconsLit.has('beacon-dune')) continue;
+    const distance = Math.hypot(place.x - player.x, place.y - player.y);
+    if (distance < 320) nearSecret = true;
+    if (distance < 135) {
+      state.placesFound.add(place.id);
+      state.coins += 25;
+      audio.secretFound();
+      showBanner(place.name, `Hidden place discovered · ${state.placesFound.size}/${SECRET_PLACES.length}`);
+      showToast(`🧭 ${place.blurb} (+25 coins)`, 5.5);
+      burst(place.x, place.y - 40, '#bfe0ea', 34, 190);
+      unlockAchievement('off-the-map');
+      if (state.placesFound.size >= SECRET_PLACES.length) unlockAchievement('cartographer');
+      saveGame();
+    }
+  }
+  if (nearSecret && state.secretChimeTimer <= 0) {
+    state.secretChimeTimer = 2.6;
+    audio.secretNear();
+  }
+  // Sprite drops drift toward the hero and collect on touch.
+  for (const drop of state.drops) {
+    const dx = player.x - drop.x;
+    const dy = player.y - drop.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance < 150 && distance > 4) {
+      drop.x += (dx / distance) * dt * 260;
+      drop.y += (dy / distance) * dt * 260;
+    }
+    if (distance < 42 && !drop.taken) {
+      drop.taken = true;
+      audio.pickup();
+      if (drop.kind === 'coins') {
+        state.coins += drop.amount;
+        showToast(`◉ +${drop.amount} coins`);
+      } else if (drop.kind === 'heart') {
+        player.hearts = Math.min(player.maxHearts, player.hearts + 1);
+        showToast('♥ A heart mended!');
+        burst(player.x, player.y - 44, '#ff8fab', 14, 110);
+      } else {
+        state.coins += 10;
+        showToast('✦ A glowshard mote! (+10 coins)');
+      }
+      saveGame();
+    }
+  }
+  state.drops = state.drops.filter((d) => !d.taken);
 }
 
 function refreshQuestGuidance() {
@@ -228,6 +393,8 @@ function movePlayer(dt) {
   }
 
   const radius = player.inCart ? 30 : 17;
+  const beforeX = player.x;
+  const beforeY = player.y;
   const nextX = player.x + move.x * speed * dt;
   const nextY = player.y + move.y * speed * dt;
   if (!collides(nextX, player.y, radius)) player.x = nextX;
@@ -235,6 +402,8 @@ function movePlayer(dt) {
   if (player.inCart) {
     state.cart.x = player.x;
     state.cart.y = player.y;
+    state.cartDistance += Math.hypot(player.x - beforeX, player.y - beforeY);
+    if (state.cartDistance >= 6000) unlockAchievement('long-haul');
   }
 }
 
@@ -281,6 +450,7 @@ function completeQuest() {
       state.finished = true;
       for (const beacon of BEACONS) burst(beacon.x, beacon.y - 120, '#ffb84d', 24, 220);
       showToast('✦ Festival of Lanterns — the whole vale is lit! Free exploration continues.', 6);
+      unlockAchievement('festival');
     } else {
       state.questIndex += 1;
       state.questStage = 'talk-giver';
@@ -355,6 +525,7 @@ function interact() {
       audio.pickup();
       burst(vista.x, vista.y - 30, '#bfe0ea', 22, 150);
       showToast(`▣ Vista postcard collected: ${vista.name} (${state.vistasFound.size}/12, +8 coins)`, 4.5);
+      if (state.vistasFound.size >= 12) unlockAchievement('postcard-album');
       saveGame();
       return;
     }
@@ -416,7 +587,32 @@ function updateSprites(dt) {
   const player = state.player;
   player.hurtCooldown = Math.max(0, player.hurtCooldown - dt);
   player.hurtFlash = Math.max(0, player.hurtFlash - dt * 2.4);
+  player.swingTimer = Math.max(0, player.swingTimer - dt);
+  player.swingCooldown = Math.max(0, player.swingCooldown - dt);
   for (const sprite of state.sprites) {
+    sprite.hitFlash = Math.max(0, sprite.hitFlash - dt * 3);
+    if (sprite.dispersed) {
+      sprite.respawnTimer -= dt;
+      if (sprite.respawnTimer <= 0) {
+        sprite.dispersed = false;
+        sprite.x = sprite.homeX;
+        sprite.y = sprite.homeY;
+        sprite.golden = Math.random() < 0.03;
+        sprite.maxHp = sprite.golden ? 5 : 3;
+        sprite.hp = sprite.maxHp;
+        burst(sprite.x, sprite.y - 14, '#8fd45e', 12, 110);
+      }
+      continue;
+    }
+    // Lantern knockback slides the sprite before it hops again.
+    if (Math.abs(sprite.knockX) > 4 || Math.abs(sprite.knockY) > 4) {
+      const knockNextX = sprite.x + sprite.knockX * dt;
+      const knockNextY = sprite.y + sprite.knockY * dt;
+      if (!collides(knockNextX, sprite.y, 16)) sprite.x = knockNextX;
+      if (!collides(sprite.x, knockNextY, 16)) sprite.y = knockNextY;
+      sprite.knockX *= Math.max(0, 1 - dt * 6);
+      sprite.knockY *= Math.max(0, 1 - dt * 6);
+    }
     const dx = player.x - sprite.x;
     const dy = player.y - sprite.y;
     const distance = Math.hypot(dx, dy);
@@ -471,7 +667,7 @@ function updateSprites(dt) {
         player.y = 3620;
         showToast('The moss sprites got the better of you — you wake at the Emberbrook inn, hearts restored.', 5);
       } else {
-        showToast(`A moss sprite bumps you! ${player.hearts} hearts left — inn plazas restore them.`);
+        showToast(`A moss sprite bumps you! ${player.hearts} hearts left — swing your lantern (Space / click) to scatter it.`);
       }
     }
   }
@@ -486,7 +682,9 @@ function updatePickupsAndPlaces() {
       state.coins += 5;
       audio.pickup();
       burst(shard.x, shard.y - 10, '#ffd166', 20, 160);
-      showToast(`✦ Glowshard found! (${state.shardsFound}/30, +5 coins)`);
+      showToast(`✦ Glowshard found! (${state.shardsFound}/30, +5 coins)`
+        + (state.shardsFound === 29 ? ' One shard remains, somewhere off the road…' : ''));
+      if (state.shardsFound >= 30) unlockAchievement('shardlight');
       if (state.questStage === 'doing' && state.currentQuest && state.currentQuest.kind === 'gather') {
         state.questProgress += 1;
         if (checkQuestProgress(state)) showToast('Five glowshards gathered — return to Sella in Pinewatch!', 5);
@@ -497,6 +695,7 @@ function updatePickupsAndPlaces() {
   }
   for (const town of TOWNS) {
     if (Math.hypot(town.x - player.x, town.y - player.y) < 350) {
+      if (town.id === 'frostmere' && state.daylight < 0.25) unlockAchievement('night-owl');
       if (!state.townsVisited.has(town.id)) {
         state.townsVisited.add(town.id);
         showBanner(town.name, town.biome);
@@ -565,14 +764,26 @@ function updateParticlesAndClouds(dt) {
 function handlePressedKeys() {
   for (const key of input.drainPressed()) {
     if (state.mode !== 'play') continue;
-    if (key === 'e' || key === ' ') interact();
+    if (key === 'e') interact();
+    else if (key === ' ') swingLantern();
     else if (key === 'f') toggleCart();
-    else if (key === 'm') state.mapOpen = !state.mapOpen;
+    else if (key === 'm') { state.mapOpen = !state.mapOpen; state.journalOpen = false; }
+    else if (key === 'j') { state.journalOpen = !state.journalOpen; state.mapOpen = false; }
     else if (key === 'p') state.paused = !state.paused;
     else if (key === 'n') showToast(audio.toggleMute() ? 'Sound muted.' : 'Sound on.');
     else if (key === 'escape') {
       state.mapOpen = false;
+      state.journalOpen = false;
       if (state.dialogue) closeDialogue();
+    }
+  }
+  const attack = input.takeAttackClick();
+  if (attack && state.mode === 'play' && !state.mapOpen && !state.journalOpen) {
+    audio.ensureStarted();
+    if (state.dialogue) closeDialogue();
+    else {
+      const target = screenToWorld(view, attack.sx, attack.sy);
+      swingLantern(Math.atan2(target.y - state.player.y, target.x - state.player.x));
     }
   }
   const click = input.takeWaypointClick();
@@ -604,6 +815,11 @@ function saveGame() {
     checkpointIndex: state.checkpointIndex,
     clockHours: state.clockHours,
     finished: state.finished,
+    curios: [...state.curiosFound],
+    places: [...state.placesFound],
+    achievements: [...state.achievements],
+    spritesScattered: state.spritesScattered,
+    cartDistance: state.cartDistance,
   };
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(save));
@@ -633,6 +849,12 @@ function loadSave() {
     state.checkpointIndex = save.checkpointIndex;
     state.clockHours = save.clockHours;
     state.finished = save.finished;
+    // Older saves predate secrets and achievements; default them empty.
+    state.curiosFound = new Set(save.curios || []);
+    state.placesFound = new Set(save.places || []);
+    state.achievements = new Set(save.achievements || []);
+    state.spritesScattered = save.spritesScattered || 0;
+    state.cartDistance = save.cartDistance || 0;
   } catch {
     showToast('Saved journey could not be read — starting fresh in Emberbrook.');
   }
@@ -652,9 +874,11 @@ function update(dt) {
     view.zoom = 0.66;
     return;
   }
-  if (state.paused || state.mapOpen || state.dialogue) return;
+  if (state.achievementToast) state.achievementToast.alpha -= dt;
+  if (state.paused || state.mapOpen || state.journalOpen || state.dialogue) return;
   movePlayer(dt);
   updatePickupsAndPlaces();
+  updateSecrets(dt);
   updatePrompt();
   // Camera glides after the hero, looking a little ahead of travel.
   const lookX = state.player.x + state.player.facing * 60;
@@ -678,11 +902,13 @@ function frame(timestamp) {
   requestAnimationFrame(frame);
 }
 
-// Screenshot presets: ?shot=cover|map|night|dunes stages a real moment of
-// play (same code paths, no compositing) for the entry screenshots.
+// Screenshot presets: ?shot=cover|map|combat|night stages a real moment
+// of play (same code paths, no compositing) for the entry screenshots.
 function applyShotPreset(name) {
   startGame(false);
   state.banner = null;
+  state.shotName = name;
+  document.getElementById('toast').hidden = true;
   const player = state.player;
   if (name === 'cover') {
     state.questIndex = 2;
@@ -718,23 +944,66 @@ function applyShotPreset(name) {
     view.camY = player.y;
     view.zoom = 0.8;
     state.mapOpen = true;
+  } else if (name === 'combat') {
+    // Mid-swing under the Grandmother Tree: two sprites closing in, one
+    // of them golden, drops on the grass, journal counts in the HUD.
+    state.questIndex = 1;
+    state.questStage = 'doing';
+    state.questProgress = 3;
+    state.coins = 96;
+    state.shardsFound = 9;
+    world.shards.forEach((s) => { s.taken = true; });
+    state.vistasFound = new Set(VISTAS.slice(0, 2).map((v) => v.name));
+    state.curiosFound = new Set(CURIOS.slice(0, 2).map((c) => c.id));
+    state.placesFound = new Set(['place-hollow']);
+    state.achievements = new Set(['first-scatter', 'secret-keeper', 'off-the-map']);
+    state.spritesScattered = 4;
+    state.townsVisited = new Set(['emberbrook', 'pinewatch']);
+    player.x = 1700;
+    player.y = 2050;
+    player.facing = 1;
+    player.facingY = 0.2;
+    state.cart.x = 1520;
+    state.cart.y = 2150;
+    const [first, second, third] = state.sprites;
+    Object.assign(first, { x: 1830, y: 2040, homeX: 1830, homeY: 2040, hp: 2, golden: false, dispersed: false });
+    Object.assign(second, { x: 1870, y: 2130, homeX: 1870, homeY: 2130, hp: 5, maxHp: 5, golden: true, dispersed: false });
+    Object.assign(third, { x: 1605, y: 2145, homeX: 1605, homeY: 2145, hp: 3, golden: false, dispersed: false });
+    state.drops = [
+      { kind: 'coins', amount: 12, x: 1760, y: 2100, phase: 1 },
+      { kind: 'heart', amount: 1, x: 1640, y: 2130, phase: 3 },
+    ];
+    state.clockHours = 11.1;
+    view.zoom = 0.78;
+    view.camX = 1720;
+    view.camY = 2020;
+    swingLantern(0.15);
+    player.swingTimer = 0.15;
   } else if (name === 'night') {
+    // Night at the Abandoned Watchtower, just discovered: its lantern
+    // lit, a curio glimmering nearby, the route running on to Lakeport.
     state.questIndex = 2;
     state.questStage = 'doing';
     state.beaconsLit = new Set(['beacon-meadow']);
     state.questProgress = 1;
-    state.coins = 145;
-    state.shardsFound = 13;
+    state.coins = 172;
+    state.shardsFound = 14;
+    world.shards.forEach((s) => { s.taken = true; });
+    state.vistasFound = new Set(VISTAS.slice(0, 4).map((v) => v.name));
+    state.curiosFound = new Set(CURIOS.slice(0, 4).map((c) => c.id));
+    state.placesFound = new Set(['place-hollow', 'place-watchtower']);
+    state.achievements = new Set(['first-scatter', 'secret-keeper', 'off-the-map', 'moss-menace']);
+    state.spritesScattered = 11;
     state.townsVisited = new Set(['emberbrook', 'pinewatch', 'lakeport']);
-    player.x = 2070;
-    player.y = 2930;
+    player.x = 2845;
+    player.y = 3600;
     player.facing = 1;
-    state.cart.x = 1955;
-    state.cart.y = 2995;
-    state.clockHours = 20.6;
-    view.zoom = 0.7;
-    view.camX = 1960;
-    view.camY = 2720;
+    state.cart.x = 2710;
+    state.cart.y = 3670;
+    state.clockHours = 20.7;
+    view.zoom = 0.8;
+    view.camX = 2930;
+    view.camY = 3460;
   } else if (name === 'dunes') {
     state.questIndex = 3;
     state.questStage = 'doing';
@@ -800,7 +1069,63 @@ function runSelfTest() {
   drawWorld(ctx, state, world, view);
   drawHud(ctx, state, world, view);
   check('map-renders', state.mapOpen);
+  state.mapOpen = false;
   check('quest-route', Boolean(state.questTarget));
+  // Combat: swing at a sprite until it scatters and drops a reward.
+  const sprite = state.sprites[0];
+  Object.assign(sprite, { x: state.player.x + 70, y: state.player.y, hp: 3, maxHp: 3, golden: false, dispersed: false });
+  const scatteredBefore = state.spritesScattered;
+  for (let hit = 0; hit < 3; hit++) {
+    sprite.x = state.player.x + 70;
+    sprite.y = state.player.y;
+    sprite.knockX = 0;
+    sprite.knockY = 0;
+    state.player.swingCooldown = 0;
+    swingLantern(0);
+  }
+  check('sprite-scatters', sprite.dispersed && state.spritesScattered === scatteredBefore + 1);
+  check('sprite-drops', state.drops.length > 0);
+  check('achievement-first-scatter', state.achievements.has('first-scatter'));
+  // Golden sprite: tougher, richer, its own hidden achievement.
+  const golden = state.sprites[1];
+  Object.assign(golden, { x: state.player.x + 70, y: state.player.y, hp: 1, maxHp: 5, golden: true, dispersed: false });
+  state.player.swingCooldown = 0;
+  swingLantern(0);
+  check('golden-scatters', golden.dispersed && state.achievements.has('golden-touch'));
+  // Hidden curio pickup and hidden place discovery.
+  const curio = CURIOS[0];
+  state.player.x = curio.x;
+  state.player.y = curio.y;
+  updateSecrets(0.016);
+  check('curio-found', state.curiosFound.has(curio.id) && state.achievements.has('secret-keeper'));
+  const hollow = SECRET_PLACES[0];
+  state.player.x = hollow.x;
+  state.player.y = hollow.y;
+  updateSecrets(0.016);
+  check('place-discovered', state.placesFound.has(hollow.id) && state.achievements.has('off-the-map'));
+  // Gated place stays hidden by day, reveals at night.
+  const tower = SECRET_PLACES.find((p) => p.id === 'place-watchtower');
+  state.player.x = tower.x;
+  state.player.y = tower.y;
+  state.daylight = 1;
+  updateSecrets(0.016);
+  const gatedByDay = !state.placesFound.has(tower.id);
+  state.daylight = 0;
+  updateSecrets(0.016);
+  check('gated-place', gatedByDay && state.placesFound.has(tower.id));
+  // Journal renders with hidden achievements as ???.
+  state.journalOpen = true;
+  drawHud(ctx, state, world, view);
+  check('journal-renders', state.journalOpen);
+  state.journalOpen = false;
+  // Old saves (no secrets fields) still load.
+  localStorage.setItem(SAVE_KEY, JSON.stringify({
+    player: { x: 1200, y: 3600, hearts: 4 }, cart: { x: 1015, y: 3650 }, coins: 10,
+    shards: [], vistas: [], towns: ['emberbrook'], beacons: [], questIndex: 0,
+    questStage: 'doing', questProgress: 0, checkpointIndex: 0, clockHours: 10, finished: false,
+  }));
+  loadSave();
+  check('old-save-loads', state.curiosFound.size === 0 && state.player.hearts === 4);
   const passed = results.every((r) => r.endsWith(':ok'));
   const element = document.getElementById('test-result');
   element.hidden = false;
@@ -820,9 +1145,20 @@ update = function stagedUpdate(dt) {
     view.camX = state.shotCamera.x;
     view.camY = state.shotCamera.y;
     view.zoom = state.shotCamera.zoom;
+    document.getElementById('toast').hidden = true;
+    if (state.shotName === 'combat') {
+      // Hold the staged moment: swing mid-arc, sprites pinned, no bumps.
+      state.player.swingTimer = 0.15;
+      state.player.swingAngle = 0.15;
+      state.player.hurtCooldown = 999;
+      const [first, second, third] = state.sprites;
+      Object.assign(first, { x: 1830, y: 2040, knockX: 0, knockY: 0 });
+      Object.assign(second, { x: 1870, y: 2130, knockX: 0, knockY: 0 });
+      Object.assign(third, { x: 1605, y: 2145, knockX: 0, knockY: 0 });
+    }
   }
 };
 
-window.__lanternVale = { state, world, view, startGame, interact, toggleCart };
+window.__lanternVale = { state, world, view, startGame, interact, toggleCart, swingLantern, updateSecrets };
 refreshQuestGuidance();
 requestAnimationFrame(frame);
