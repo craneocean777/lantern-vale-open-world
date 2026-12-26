@@ -28,7 +28,10 @@ and chime only when you wander close. A journal (**J**) tracks twelve
 achievements, the hidden ones shown as `???` with a clue, alongside 30
 glowshards, 12 vista postcards, 9 landmarks, a day/night cycle with
 fireflies, rain and snow, generated WebAudio sound, a minimap and full
-valley map with a dotted quest route, and a self-saving journey.
+valley map with a dotted quest route, and a self-saving journey. And
+rumour says the vale is not all there is: something waits above it, and
+something else below. The townsfolk drop hints; the journal keeps the
+clues. Neither place is on any map.
 
 ## Run it
 
@@ -62,12 +65,14 @@ mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 - `game/src/hud.js` — vitals, quest tracker, minimap and full map.
 - `game/src/quests.js` — quest guidance and completion checks.
 - `game/src/secrets.js` — hidden curios, hidden places, achievements.
+- `game/src/realms.js` — the two realms no map contains.
 - `game/src/main.js` — game logic: movement, cart, combat, secrets, saving.
 - `game/src/input.js`, `game/src/audio.js` — keyboard/mouse, synth sound.
 - `main.ts` — hands the game in with `vendor/makefun-game.ts`.
-- `screenshots/` — four real renders (`?shot=cover|combat|map|night`
-  stages each moment in the game itself; `?test=1` runs an 18-check
-  self-test covering movement, quests, combat, secrets and old saves).
+- `screenshots/` — four real renders (`?shot=cover|combat|map|heaven`
+  stages each moment in the game itself; `?test=1` runs a 29-check
+  self-test covering movement, quests, combat, secrets, both hidden
+  realms and old saves).
 
 ---
 

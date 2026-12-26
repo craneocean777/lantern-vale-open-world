@@ -80,6 +80,12 @@ export const ACHIEVEMENTS = [
     text: 'Drive the lantern cart a long, long way (600 m).' },
   { id: 'festival', name: 'Festival of Lanterns', icon: '🎆',
     text: 'Finish the six-chapter quest road.' },
+  { id: 'cloud-court', name: 'Guest of the Cloud Court', icon: '☁️', hidden: true,
+    clue: 'Light every beacon, then stand at the vale\u2019s highest lantern as dawn breaks.',
+    text: 'Ascend to the Cloud Court above the vale.' },
+  { id: 'ember-abyss', name: 'Walker of the Ember Abyss', icon: '🌋', hidden: true,
+    clue: 'Carry secrets into the whispering dark, deep in the night, and the ground may answer.',
+    text: 'Descend into the Ember Abyss below the vale.' },
 ];
 
 export function achievementById(id) {

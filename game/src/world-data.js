@@ -64,7 +64,7 @@ export const PEOPLE = [
   { id: 'sella', name: 'Sella of Pinewatch', town: 'pinewatch', dx: 40, dy: 30, colour: '#4e7a51', quest: 1,
     lines: ['You came up the west road! The pines have been dropping glowshards like sparks.'] },
   { id: 'bram', name: 'Bram', town: 'pinewatch', dx: -220, dy: -90, colour: '#7a5c3e',
-    lines: ['Grandmother Tree stands south-east of here. Moss sprites nest under her roots — mind your hearts.'] },
+    lines: ['Grandmother Tree stands south-east of here. And west, a hollow whispers in the pines. Old folk say: carry secrets there deep in the night, and the ground itself answers.'] },
   { id: 'noor', name: 'Noor the Ferryman', town: 'lakeport', dx: -60, dy: 60, colour: '#3a7ca5', quest: 2,
     lines: ['Three beacons, three dark stretches of road. Light them and the whole vale can travel by night.'] },
   { id: 'pip', name: 'Pip', town: 'lakeport', dx: 230, dy: -120, colour: '#e28bb0',
@@ -76,7 +76,7 @@ export const PEOPLE = [
   { id: 'frost', name: 'Elder Frost', town: 'frostmere', dx: 0, dy: 40, colour: '#7d9fc4', quest: 4,
     lines: ['The Crystal Spire hums when the aurora comes. Bring me word of every town and we shall feast.'] },
   { id: 'lumi', name: 'Lumi', town: 'frostmere', dx: 220, dy: 130, colour: '#b8d4ea',
-    lines: ['Snow slows your boots but the cart ploughs through. The observatory dome is west, up the north road.'] },
+    lines: ['Snow slows your boots but the cart ploughs through. They say when every beacon burns, dawn at the Sky Lantern Tower shows a stair that is not on any map.'] },
 ];
 
 // The six-chapter quest road. `target` is where the dotted route leads;

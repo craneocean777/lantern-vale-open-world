@@ -6,6 +6,12 @@
 
 import { TOWNS, LANDMARKS, BEACONS, VISTAS, CHECKPOINTS } from './world-data.js';
 import { CURIOS, SECRET_PLACES } from './secrets.js';
+import { REALMS, realmDecor } from './realms.js';
+
+const realmDecorCache = {
+  heaven: realmDecor(REALMS.heaven),
+  hell: realmDecor(REALMS.hell),
+};
 
 export function worldToScreen(view, x, y) {
   return {
@@ -35,6 +41,10 @@ function shadowEllipse(ctx, x, y, rx, ry, alpha = 0.22) {
 }
 
 export function drawWorld(ctx, state, world, view) {
+  if (state.realm !== 'vale') {
+    drawRealmWorld(ctx, state, view);
+    return;
+  }
   const rect = visibleRect(view);
   drawTerrain(ctx, world, view);
   drawRouteLine(ctx, state, view);
@@ -42,6 +52,7 @@ export function drawWorld(ctx, state, world, view) {
   drawCheckpoints(ctx, state, view);
   drawShardsAndVistas(ctx, state, world, view, rect);
   drawCuriosAndDrops(ctx, state, view, rect);
+  drawRealmPortals(ctx, state, view);
 
   // One y-sorted pass for everything that stands up in the world.
   const standing = [];
@@ -88,6 +99,304 @@ export function drawWorld(ctx, state, world, view) {
   drawTownSigns(ctx, view, rect);
   drawParticles(ctx, state, view);
   drawLightAndWeather(ctx, state, world, view, rect);
+}
+
+// When the conditions align, the vale itself shows the way: a stair of
+// dawn light at the tower, a glowing crack in the hollow floor.
+function drawRealmPortals(ctx, state, view) {
+  const s = view.zoom;
+  if (state.heavenPortal) {
+    const p = worldToScreen(view, 2050, 2840);
+    for (let i = 0; i < 7; i++) {
+      const y = p.y - i * 34 * s + Math.sin(state.time * 2 + i) * 3 * s;
+      ctx.save();
+      ctx.globalAlpha = 0.95 - i * 0.1;
+      ctx.fillStyle = i % 2 ? '#fff3d6' : '#ffe3a3';
+      ctx.beginPath();
+      ctx.roundRect(p.x - (64 - i * 6) * s, y, (128 - i * 12) * s, 15 * s, 7 * s);
+      ctx.fill();
+      ctx.restore();
+    }
+    const glow = ctx.createRadialGradient(p.x, p.y - 110 * s, 4, p.x, p.y - 110 * s, 190 * s);
+    glow.addColorStop(0, 'rgba(255,240,200,0.75)');
+    glow.addColorStop(1, 'rgba(255,240,200,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 110 * s, 190 * s, 0, Math.PI * 2);
+    ctx.fill();
+    drawNameLabel(ctx, '☁️ The stair of dawn light', p.x, p.y - 268 * s, s, 0.95);
+  }
+  if (state.hellPortal) {
+    const p = worldToScreen(view, 880, 2150);
+    ctx.save();
+    ctx.fillStyle = '#1c1210';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + 30 * s, 92 * s, 30 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ff8c42';
+    ctx.lineWidth = 4 * s;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(p.x + i * 30 * s, p.y + 44 * s);
+      ctx.lineTo(p.x + i * 16 * s, p.y + 30 * s);
+      ctx.lineTo(p.x + i * 34 * s, p.y + 16 * s);
+      ctx.stroke();
+    }
+    const glow = ctx.createRadialGradient(p.x, p.y + 28 * s, 4, p.x, p.y + 28 * s, 150 * s);
+    glow.addColorStop(0, 'rgba(255,120,50,0.65)');
+    glow.addColorStop(1, 'rgba(255,120,50,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y + 28 * s, 150 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    drawNameLabel(ctx, '🌋 The earth has cracked open', p.x, p.y - 66 * s, s, 0.95);
+  }
+}
+
+// A hidden realm, painted whole: cloud isles and gold light above,
+// obsidian and lava below. The portal home always glows.
+function drawRealmWorld(ctx, state, view) {
+  const realm = REALMS[state.realm];
+  const heaven = realm.id === 'heaven';
+  const s = view.zoom;
+  // Sky / abyss backdrop.
+  const backdrop = ctx.createLinearGradient(0, 0, 0, view.height);
+  if (heaven) {
+    backdrop.addColorStop(0, '#bfe3f2');
+    backdrop.addColorStop(0.55, '#fdeecb');
+    backdrop.addColorStop(1, '#fff7e0');
+  } else {
+    backdrop.addColorStop(0, '#160b0d');
+    backdrop.addColorStop(0.55, '#2b1214');
+    backdrop.addColorStop(1, '#3d1710');
+  }
+  ctx.fillStyle = backdrop;
+  ctx.fillRect(0, 0, view.width, view.height);
+  if (heaven) {
+    // Drifting cloud sea under everything.
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    for (let i = 0; i < 26; i++) {
+      const cx = ((i * 331 + state.time * 12) % (view.width + 360)) - 180;
+      const cy = (i * 173) % view.height;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 120, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // Rising embers.
+    ctx.fillStyle = 'rgba(255,150,70,0.8)';
+    for (let i = 0; i < 42; i++) {
+      const ex = (i * 197) % view.width;
+      const ey = view.height - ((state.time * 34 + i * 89) % view.height);
+      ctx.beginPath();
+      ctx.arc(ex + Math.sin(state.time * 2 + i) * 9, ey, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  if (heaven) {
+    for (const [ax, ay, bx, by] of realm.bridges) {
+      const a = worldToScreen(view, ax, ay);
+      const b = worldToScreen(view, bx, by);
+      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+      ctx.lineWidth = 74 * s;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(240,214,150,0.8)';
+      ctx.lineWidth = 5 * s;
+      ctx.setLineDash([16 * s, 20 * s]);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    for (const isle of realm.isles) {
+      const p = worldToScreen(view, isle.x, isle.y);
+      ctx.fillStyle = 'rgba(190,170,140,0.55)';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 26 * s, isle.rx * 0.82 * s, isle.ry * 0.7 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Scalloped cloud edge: overlapping puffs, not a plate.
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 14; i++) {
+        const angle = (i / 14) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.ellipse(p.x + Math.cos(angle) * isle.rx * 0.88 * s,
+          p.y + Math.sin(angle) * isle.ry * 0.86 * s,
+          isle.rx * 0.24 * s, isle.ry * 0.34 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, isle.rx * 0.94 * s, isle.ry * 0.92 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f9e7ba';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y - 6 * s, isle.rx * 0.78 * s, isle.ry * 0.72 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(150,196,122,0.6)';
+      ctx.beginPath();
+      ctx.ellipse(p.x - isle.rx * 0.3 * s, p.y - 14 * s, isle.rx * 0.3 * s, isle.ry * 0.36 * s, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(p.x + isle.rx * 0.34 * s, p.y + 6 * s, isle.rx * 0.25 * s, isle.ry * 0.3 * s, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const pillar of realm.pillars) {
+      const p = worldToScreen(view, pillar.x, pillar.y);
+      shadowEllipse(ctx, p.x, p.y + 8 * s, 30 * s, 9 * s, 0.18);
+      ctx.fillStyle = '#fffaf0';
+      ctx.fillRect(p.x - 13 * s, p.y - 128 * s, 26 * s, 136 * s);
+      ctx.fillStyle = '#e8c87a';
+      ctx.fillRect(p.x - 20 * s, p.y - 142 * s, 40 * s, 16 * s);
+      ctx.fillRect(p.x - 20 * s, p.y - 2 * s, 40 * s, 12 * s);
+      drawLanternGlow(ctx, p.x, p.y - 152 * s, s * 1.1, state);
+    }
+  } else {
+    // Basalt ground.
+    const origin = worldToScreen(view, 0, 0);
+    ctx.fillStyle = '#241417';
+    ctx.fillRect(origin.x, origin.y, realm.width * s, realm.height * s);
+    for (const pool of realm.lavaPools) {
+      const p = worldToScreen(view, pool.x, pool.y);
+      const lava = ctx.createRadialGradient(p.x, p.y, 8, p.x, p.y, pool.rx * s);
+      lava.addColorStop(0, '#ffb84d');
+      lava.addColorStop(0.55, '#f06a28');
+      lava.addColorStop(1, '#a83218');
+      ctx.fillStyle = lava;
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, pool.rx * s, pool.ry * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,220,150,0.75)';
+      for (let i = 0; i < 6; i++) {
+        const bx = p.x + Math.sin(state.time * 1.6 + i * 2.1 + pool.x) * pool.rx * 0.55 * s;
+        const by = p.y + Math.cos(state.time * 1.3 + i * 1.7) * pool.ry * 0.5 * s;
+        ctx.beginPath();
+        ctx.arc(bx, by, (7 + Math.sin(state.time * 3 + i) * 3) * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    for (const [ax, ay, bx, by] of realm.causeways) {
+      const a = worldToScreen(view, ax, ay);
+      const b = worldToScreen(view, bx, by);
+      ctx.strokeStyle = '#3a2a30';
+      ctx.lineWidth = 128 * s;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,140,66,0.5)';
+      ctx.lineWidth = 4 * s;
+      ctx.setLineDash([18 * s, 24 * s]);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    for (const spike of realm.spikes) {
+      const p = worldToScreen(view, spike.x, spike.y);
+      shadowEllipse(ctx, p.x, p.y + 10 * s, 36 * s, 10 * s, 0.4);
+      ctx.fillStyle = '#17101a';
+      ctx.beginPath();
+      ctx.moveTo(p.x - 30 * s, p.y + 12 * s);
+      ctx.lineTo(p.x - 6 * s, p.y - 118 * s);
+      ctx.lineTo(p.x + 14 * s, p.y - 62 * s);
+      ctx.lineTo(p.x + 30 * s, p.y + 12 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,120,60,0.65)';
+      ctx.lineWidth = 2.4 * s;
+      ctx.beginPath();
+      ctx.moveTo(p.x - 6 * s, p.y - 118 * s);
+      ctx.lineTo(p.x + 2 * s, p.y - 30 * s);
+      ctx.stroke();
+    }
+  }
+  // Scattered decor.
+  for (const item of realmDecorCache[realm.id]) {
+    const p = worldToScreen(view, item.x, item.y);
+    if (p.x < -80 || p.x > view.width + 80 || p.y < -80 || p.y > view.height + 80) continue;
+    const ds = item.size * s;
+    if (item.kind === 'cloud-puff') {
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, 34 * ds, 15 * ds, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (item.kind === 'star-flower') {
+      ctx.fillStyle = '#ffd166';
+      ctx.font = `${15 * ds}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('✦', p.x, p.y);
+    } else if (item.kind === 'ember-rock') {
+      ctx.fillStyle = '#33202a';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, 20 * ds, 12 * ds, item.seed, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,140,66,0.8)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y - 3 * ds, 3 * ds, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = 'rgba(150,140,145,0.5)';
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, 24 * ds, 9 * ds, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Collectibles.
+  for (const item of realm.collectibles) {
+    if (state.realmCollectibles.has(item.id)) continue;
+    const p = worldToScreen(view, item.x, item.y);
+    const bob = Math.sin(state.time * 2.8 + item.x) * 6;
+    const glow = ctx.createRadialGradient(p.x, p.y + bob, 2, p.x, p.y + bob, 52 * s);
+    glow.addColorStop(0, heaven ? 'rgba(255,240,200,0.9)' : 'rgba(255,150,70,0.9)');
+    glow.addColorStop(1, 'rgba(255,200,120,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y + bob, 52 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = `${30 * s}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(realm.collectibleIcon, p.x, p.y + bob + 10 * s);
+  }
+  // Portal home: a ring of light / a ring of fire.
+  const portal = worldToScreen(view, realm.portal.x, realm.portal.y);
+  const pulse = 1 + Math.sin(state.time * 3) * 0.08;
+  ctx.save();
+  ctx.strokeStyle = heaven ? '#e8b93e' : '#ff8c42';
+  ctx.lineWidth = 7 * s;
+  ctx.beginPath();
+  ctx.ellipse(portal.x, portal.y - 52 * s, 52 * s * pulse, 76 * s * pulse, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = heaven ? 'rgba(255,243,214,0.55)' : 'rgba(255,120,50,0.4)';
+  ctx.beginPath();
+  ctx.ellipse(portal.x, portal.y - 52 * s, 46 * s * pulse, 70 * s * pulse, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+  drawNameLabel(ctx, heaven ? '☁️ Portal to Lantern Vale' : '🌋 Portal to Lantern Vale',
+    portal.x, portal.y + 34 * s, s, 0.95);
+  drawCuriosAndDrops(ctx, state, view, visibleRect(view));
+  const standing = [];
+  if (realm.id === 'hell') {
+    for (const sprite of state.emberSprites) {
+      if (!sprite.dispersed) standing.push({ y: sprite.y, draw: () => drawMossSprite(ctx, sprite, state, view) });
+    }
+  }
+  standing.push({ y: state.player.y, draw: () => drawPlayer(ctx, state, view) });
+  standing.sort((a, b) => a.y - b.y);
+  for (const item of standing) item.draw();
+  drawParticles(ctx, state, view);
+  if (state.transition > 0) {
+    ctx.fillStyle = heaven
+      ? `rgba(255,250,230,${state.transition * 0.85})`
+      : `rgba(30,8,8,${state.transition * 0.85})`;
+    ctx.fillRect(0, 0, view.width, view.height);
+  }
 }
 
 function drawTerrain(ctx, world, view) {
@@ -1169,11 +1478,11 @@ function drawMossSprite(ctx, sprite, state, view) {
     ctx.fill();
   }
   ctx.fillStyle = sprite.hitFlash > 0.4 ? '#ffffff'
-    : sprite.golden ? '#e8b93e' : '#5da34c';
+    : sprite.ember ? '#8a3226' : sprite.golden ? '#e8b93e' : '#5da34c';
   ctx.beginPath();
   ctx.ellipse(p.x, p.y - 8 * s, 24 * s * squash, 22 * s / squash, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = sprite.golden ? '#c99327' : '#4d8a3f';
+  ctx.fillStyle = sprite.ember ? '#5e2018' : sprite.golden ? '#c99327' : '#4d8a3f';
   for (let i = 0; i < 5; i++) {
     const angle = sprite.phase + i * 1.25;
     ctx.beginPath();

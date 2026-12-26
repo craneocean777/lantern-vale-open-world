@@ -265,7 +265,8 @@ function drawMinimap(ctx, state, world, view) {
   ctx.fillStyle = '#fdf6e3';
   ctx.font = '800 14px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(`🗺 ${state.biome}`, x, y + h + 24);
+  ctx.fillText(state.realm === 'heaven' ? '☁️ The Cloud Court'
+    : state.realm === 'hell' ? '🌋 The Ember Abyss' : `🗺 ${state.biome}`, x, y + h + 24);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffd68c';
   ctx.fillText(clockLabel(state), x + w, y + h + 24);

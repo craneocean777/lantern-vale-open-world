@@ -12,6 +12,7 @@ import { Input } from './input.js';
 import { ValeAudio } from './audio.js';
 import { questGuidance, checkQuestProgress, markerForPerson } from './quests.js';
 import { CURIOS, SECRET_PLACES, ACHIEVEMENTS, achievementById } from './secrets.js';
+import { REALMS, realmById } from './realms.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -43,6 +44,12 @@ const state = {
   cartDistance: 0,
   drops: [],
   secretChimeTimer: 0,
+  realm: 'vale',
+  valePos: null,
+  realmCollectibles: new Set(),
+  heavenPortal: false,
+  hellPortal: false,
+  transition: 0,
   townsVisited: new Set(['emberbrook']),
   beaconsLit: new Set(),
   questIndex: -1,
@@ -72,7 +79,18 @@ const state = {
       facing: index % 2 ? -1 : 1, moving: false, phase: index * 1.7, wanderTimer: index, targetX: home.x, targetY: home.y, marker: null };
   }),
   sprites: makeMossSprites(),
+  emberSprites: REALMS.hell.spriteDens.map(([x, y], index) => ({
+    x, y, homeX: x, homeY: y, phase: index * 1.9, lookX: 0, lookY: 0,
+    wanderTimer: index, targetX: x, targetY: y, golden: false, ember: true,
+    hp: 5, maxHp: 5, knockX: 0, knockY: 0, hitFlash: 0, dispersed: false, respawnTimer: 0,
+  })),
 };
+
+function currentSprites() {
+  if (state.realm === 'hell') return state.emberSprites;
+  if (state.realm === 'heaven') return [];
+  return state.sprites;
+}
 
 const view = { camX: 1400, camY: 3300, zoom: 0.8, width: canvas.width, height: canvas.height };
 let saveTimer = 0;
@@ -175,7 +193,7 @@ function swingLantern(angle = null) {
   player.facing = Math.cos(player.swingAngle) >= 0 ? 1 : -1;
   audio.swing();
   const reach = 128;
-  for (const sprite of state.sprites) {
+  for (const sprite of currentSprites()) {
     if (sprite.dispersed) continue;
     const dx = sprite.x - player.x;
     const dy = sprite.y - player.y;
@@ -223,12 +241,68 @@ function scatterSprite(sprite) {
   saveGame();
 }
 
+// The two hidden realms. Heaven answers light: every beacon lit, dawn
+// breaking, standing at the Sky Lantern Tower. Hell answers darkness:
+// deep night inside the Whispering Hollow, carrying at least three
+// curios. Both portals stay open once found — come and go freely.
+function portalConditions() {
+  const player = state.player;
+  const dawn = state.clockHours >= 5.4 && state.clockHours <= 7.6;
+  state.heavenPortal = state.realm === 'vale'
+    && state.beaconsLit.size >= 3 && dawn
+    && Math.hypot(player.x - 2050, player.y - 2840) < 260;
+  const deepNight = state.clockHours >= 21 || state.clockHours <= 3.5;
+  state.hellPortal = state.realm === 'vale'
+    && deepNight && state.placesFound.has('place-hollow')
+    && state.curiosFound.size >= 3
+    && Math.hypot(player.x - 880, player.y - 2150) < 240;
+}
+
+function enterRealm(id) {
+  const realm = realmById(id);
+  if (!realm) return;
+  state.valePos = { x: state.player.x, y: state.player.y };
+  state.realm = id;
+  state.player.inCart = false;
+  state.player.x = realm.spawn.x;
+  state.player.y = realm.spawn.y;
+  state.waypoint = null;
+  state.transition = 1;
+  view.camX = realm.spawn.x;
+  view.camY = realm.spawn.y;
+  audio.beaconLit();
+  burst(realm.spawn.x, realm.spawn.y - 40, id === 'heaven' ? '#fff3d6' : '#ff8c42', 48, 240);
+  showBanner(realm.name, realm.subtitle);
+  unlockAchievement(id === 'heaven' ? 'cloud-court' : 'ember-abyss');
+  saveGame();
+}
+
+function exitRealm() {
+  const back = state.valePos || { x: 1150, y: 3620 };
+  state.realm = 'vale';
+  state.player.x = back.x;
+  state.player.y = back.y;
+  state.waypoint = null;
+  state.transition = 1;
+  view.camX = back.x;
+  view.camY = back.y;
+  audio.secretFound();
+  showBanner('Lantern Vale', 'The lantern road is where you left it');
+  saveGame();
+}
+
 // Hidden curios glimmer and chime only when you are close; hidden places
 // announce themselves the first time you stumble into them. Neither is
 // ever marked on the map or the quest route.
 function updateSecrets(dt) {
   const player = state.player;
   state.secretChimeTimer = Math.max(0, state.secretChimeTimer - dt);
+  state.transition = Math.max(0, state.transition - dt * 0.7);
+  portalConditions();
+  if (state.realm !== 'vale') {
+    updateRealmSecrets(dt);
+    return;
+  }
   let nearSecret = false;
   for (const curio of CURIOS) {
     if (state.curiosFound.has(curio.id)) continue;
@@ -298,6 +372,70 @@ function updateSecrets(dt) {
   state.drops = state.drops.filter((d) => !d.taken);
 }
 
+// Inside a hidden realm: gather what only grows there, mind the lava.
+function updateRealmSecrets(dt) {
+  const player = state.player;
+  const realm = realmById(state.realm);
+  for (const item of realm.collectibles) {
+    if (state.realmCollectibles.has(item.id)) continue;
+    if (Math.hypot(item.x - player.x, item.y - player.y) < 48) {
+      state.realmCollectibles.add(item.id);
+      state.coins += 20;
+      if (realm.id === 'hell') player.hearts = Math.min(player.maxHearts, player.hearts + 1);
+      audio.secretFound();
+      burst(item.x, item.y - 24, realm.id === 'heaven' ? '#fff3d6' : '#ff8c42', 30, 180);
+      const found = realm.collectibles.filter((c) => state.realmCollectibles.has(c.id)).length;
+      showToast(`${realm.collectibleIcon} ${realm.collectibleName} gathered! (${found}/${realm.collectibles.length}, +20 coins)`, 4.5);
+      saveGame();
+    }
+  }
+  if (realm.id === 'hell' && player.hurtCooldown <= 0) {
+    for (const pool of realm.lavaPools) {
+      const norm = ((player.x - pool.x) / pool.rx) ** 2 + ((player.y - pool.y) / pool.ry) ** 2;
+      // The obsidian causeways are safe even over the lava.
+      const onCauseway = realm.causeways.some(([ax, ay, bx, by]) => {
+        const dx = bx - ax;
+        const dy = by - ay;
+        const t = Math.max(0, Math.min(1, ((player.x - ax) * dx + (player.y - ay) * dy) / (dx * dx + dy * dy || 1)));
+        return Math.hypot(player.x - (ax + t * dx), player.y - (ay + t * dy)) < 74;
+      });
+      if (norm < 0.72 && !onCauseway) {
+        player.hearts -= 1;
+        player.hurtCooldown = 1.4;
+        player.hurtFlash = 1;
+        audio.bump();
+        burst(player.x, player.y - 26, '#ff8c42', 18, 160);
+        if (player.hearts <= 0) {
+          player.hearts = player.maxHearts;
+          player.x = realm.spawn.x;
+          player.y = realm.spawn.y;
+          showToast('The abyss spits you back at its gate, hearts restored.', 5);
+        } else {
+          showToast(`🔥 The lava burns! ${player.hearts} hearts left — keep to the obsidian causeways.`);
+        }
+        break;
+      }
+    }
+  }
+  // Drops work the same down here and up there.
+  for (const drop of state.drops) {
+    const distance = Math.hypot(player.x - drop.x, player.y - drop.y);
+    if (distance < 150 && distance > 4) {
+      drop.x += ((player.x - drop.x) / distance) * dt * 260;
+      drop.y += ((player.y - drop.y) / distance) * dt * 260;
+    }
+    if (distance < 42 && !drop.taken) {
+      drop.taken = true;
+      audio.pickup();
+      if (drop.kind === 'coins') state.coins += drop.amount;
+      else if (drop.kind === 'heart') player.hearts = Math.min(player.maxHearts, player.hearts + 1);
+      else state.coins += 10;
+      saveGame();
+    }
+  }
+  state.drops = state.drops.filter((d) => !d.taken);
+}
+
 function refreshQuestGuidance() {
   const guidance = questGuidance(state, world);
   state.currentQuest = guidance.quest;
@@ -334,6 +472,10 @@ document.getElementById('how-close').addEventListener('click', () => {
 if (localStorage.getItem(SAVE_KEY)) document.getElementById('continue-button').hidden = false;
 
 function collides(x, y, radius) {
+  if (state.realm !== 'vale') {
+    const realm = realmById(state.realm);
+    return x < 70 || y < 70 || x > realm.width - 70 || y > realm.height - 70;
+  }
   if (x < 70 || y < 70 || x > WORLD.width - 70 || y > WORLD.height - 70) return true;
   if (isWater(x, y)) return true;
   for (const collider of world.colliders) {
@@ -387,9 +529,11 @@ function movePlayer(dt) {
     player.stamina = wantsRun
       ? Math.max(0, player.stamina - dt * 0.24)
       : Math.min(1, player.stamina + dt * 0.16);
-    const biome = biomeAt(player.x, player.y);
-    if (biome === 'Frostmere Snowfield') speed *= 0.82;
-    if (biome === 'Amber Dunes') speed *= 0.9;
+    if (state.realm === 'vale') {
+      const biome = biomeAt(player.x, player.y);
+      if (biome === 'Frostmere Snowfield') speed *= 0.82;
+      if (biome === 'Amber Dunes') speed *= 0.9;
+    }
   }
 
   const radius = player.inCart ? 30 : 17;
@@ -498,6 +642,24 @@ function interact() {
     closeDialogue();
     return;
   }
+  // Realm portals come before everything else.
+  if (state.realm !== 'vale') {
+    const realm = realmById(state.realm);
+    if (Math.hypot(realm.portal.x - state.player.x, realm.portal.y - state.player.y) < 130) {
+      exitRealm();
+      return;
+    }
+    return;
+  }
+  portalConditions();
+  if (state.heavenPortal) {
+    enterRealm('heaven');
+    return;
+  }
+  if (state.hellPortal) {
+    enterRealm('hell');
+    return;
+  }
   const npc = nearestNpc();
   if (npc) {
     talkTo(npc);
@@ -535,6 +697,22 @@ function interact() {
 function updatePrompt() {
   state.prompt = null;
   if (state.mode !== 'play' || state.dialogue) return;
+  if (state.realm !== 'vale') {
+    const realm = realmById(state.realm);
+    if (Math.hypot(realm.portal.x - state.player.x, realm.portal.y - state.player.y) < 130) {
+      state.prompt = `E — ${realm.portal.label}`;
+    }
+    return;
+  }
+  portalConditions();
+  if (state.heavenPortal) {
+    state.prompt = 'E — Ascend the stair of dawn light ☁️';
+    return;
+  }
+  if (state.hellPortal) {
+    state.prompt = 'E — Descend through the cracked earth 🌋';
+    return;
+  }
   const npc = nearestNpc();
   if (npc) {
     state.prompt = `E — Talk to ${npc.name}`;
@@ -589,7 +767,7 @@ function updateSprites(dt) {
   player.hurtFlash = Math.max(0, player.hurtFlash - dt * 2.4);
   player.swingTimer = Math.max(0, player.swingTimer - dt);
   player.swingCooldown = Math.max(0, player.swingCooldown - dt);
-  for (const sprite of state.sprites) {
+  for (const sprite of currentSprites()) {
     sprite.hitFlash = Math.max(0, sprite.hitFlash - dt * 3);
     if (sprite.dispersed) {
       sprite.respawnTimer -= dt;
@@ -625,7 +803,7 @@ function updateSprites(dt) {
       // Moss sprites hop after you, but give up beyond their grove.
       moveX = dx / distance;
       moveY = dy / distance;
-      speed = player.inCart ? 96 : 128;
+      speed = sprite.ember ? 168 : player.inCart ? 96 : 128;
     } else {
       sprite.wanderTimer -= dt;
       if (sprite.wanderTimer <= 0) {
@@ -815,6 +993,9 @@ function saveGame() {
     checkpointIndex: state.checkpointIndex,
     clockHours: state.clockHours,
     finished: state.finished,
+    realm: state.realm,
+    valePos: state.valePos,
+    realmCollectibles: [...state.realmCollectibles],
     curios: [...state.curiosFound],
     places: [...state.placesFound],
     achievements: [...state.achievements],
@@ -855,6 +1036,9 @@ function loadSave() {
     state.achievements = new Set(save.achievements || []);
     state.spritesScattered = save.spritesScattered || 0;
     state.cartDistance = save.cartDistance || 0;
+    state.realm = save.realm && REALMS[save.realm] ? save.realm : 'vale';
+    state.valePos = save.valePos || null;
+    state.realmCollectibles = new Set(save.realmCollectibles || []);
   } catch {
     showToast('Saved journey could not be read — starting fresh in Emberbrook.');
   }
@@ -877,7 +1061,7 @@ function update(dt) {
   if (state.achievementToast) state.achievementToast.alpha -= dt;
   if (state.paused || state.mapOpen || state.journalOpen || state.dialogue) return;
   movePlayer(dt);
-  updatePickupsAndPlaces();
+  if (state.realm === 'vale') updatePickupsAndPlaces();
   updateSecrets(dt);
   updatePrompt();
   // Camera glides after the hero, looking a little ahead of travel.
@@ -1004,6 +1188,31 @@ function applyShotPreset(name) {
     view.zoom = 0.8;
     view.camX = 2930;
     view.camY = 3460;
+  } else if (name === 'heaven') {
+    // The Cloud Court at permanent dawn: isles, cloud bridges, pillars,
+    // star feathers and the portal home.
+    state.questIndex = 5;
+    state.questStage = 'doing';
+    state.beaconsLit = new Set(['beacon-meadow', 'beacon-lake', 'beacon-dune']);
+    state.coins = 260;
+    state.shardsFound = 21;
+    world.shards.forEach((s) => { s.taken = true; });
+    state.vistasFound = new Set(VISTAS.slice(0, 8).map((v) => v.name));
+    state.curiosFound = new Set(CURIOS.slice(0, 7).map((c) => c.id));
+    state.placesFound = new Set(['place-hollow', 'place-falls', 'place-isle', 'place-watchtower']);
+    state.achievements = new Set(['first-scatter', 'moss-menace', 'secret-keeper', 'off-the-map', 'cloud-court']);
+    state.spritesScattered = 16;
+    state.townsVisited = new Set(['emberbrook', 'pinewatch', 'lakeport', 'dunehaven', 'frostmere']);
+    state.valePos = { x: 2050, y: 2840 };
+    state.realm = 'heaven';
+    state.realmCollectibles = new Set(['feather-4']);
+    player.x = 1300;
+    player.y = 1010;
+    player.facing = 1;
+    state.clockHours = 6.4;
+    view.zoom = 0.58;
+    view.camX = 1300;
+    view.camY = 780;
   } else if (name === 'dunes') {
     state.questIndex = 3;
     state.questStage = 'doing';
@@ -1125,7 +1334,61 @@ function runSelfTest() {
     questStage: 'doing', questProgress: 0, checkpointIndex: 0, clockHours: 10, finished: false,
   }));
   loadSave();
-  check('old-save-loads', state.curiosFound.size === 0 && state.player.hearts === 4);
+  check('old-save-loads', state.curiosFound.size === 0 && state.player.hearts === 4 && state.realm === 'vale');
+  // Heaven: all beacons + dawn + tower opens the stair; enter, gather, leave.
+  state.beaconsLit = new Set(['beacon-meadow', 'beacon-lake', 'beacon-dune']);
+  state.clockHours = 6.4;
+  state.player.x = 2050;
+  state.player.y = 2840;
+  portalConditions();
+  check('heaven-portal-opens', state.heavenPortal);
+  state.clockHours = 12;
+  portalConditions();
+  check('heaven-portal-needs-dawn', !state.heavenPortal);
+  state.clockHours = 6.4;
+  interact();
+  check('heaven-entered', state.realm === 'heaven' && state.achievements.has('cloud-court'));
+  const feather = REALMS.heaven.collectibles[0];
+  state.player.x = feather.x;
+  state.player.y = feather.y;
+  updateSecrets(0.016);
+  check('feather-gathered', state.realmCollectibles.has(feather.id));
+  drawWorld(ctx, state, world, view);
+  drawHud(ctx, state, world, view);
+  state.player.x = REALMS.heaven.portal.x;
+  state.player.y = REALMS.heaven.portal.y;
+  interact();
+  check('heaven-exit', state.realm === 'vale' && Math.hypot(state.player.x - 2050, state.player.y - 2840) < 4);
+  // Hell: deep night + hollow + three curios cracks the earth.
+  state.placesFound.add('place-hollow');
+  state.curiosFound = new Set(CURIOS.slice(0, 3).map((c) => c.id));
+  state.clockHours = 23;
+  state.player.x = 880;
+  state.player.y = 2150;
+  portalConditions();
+  check('hell-portal-opens', state.hellPortal);
+  state.curiosFound = new Set(CURIOS.slice(0, 2).map((c) => c.id));
+  portalConditions();
+  check('hell-portal-needs-curios', !state.hellPortal);
+  state.curiosFound = new Set(CURIOS.slice(0, 3).map((c) => c.id));
+  interact();
+  check('hell-entered', state.realm === 'hell' && state.achievements.has('ember-abyss'));
+  const emberHeart = REALMS.hell.collectibles[0];
+  state.player.x = emberHeart.x;
+  state.player.y = emberHeart.y;
+  updateSecrets(0.016);
+  check('ember-heart-gathered', state.realmCollectibles.has(emberHeart.id));
+  const emberSprite = state.emberSprites[0];
+  Object.assign(emberSprite, { x: state.player.x + 70, y: state.player.y, hp: 1, dispersed: false });
+  state.player.swingCooldown = 0;
+  swingLantern(0);
+  check('ember-sprite-scatters', emberSprite.dispersed);
+  drawWorld(ctx, state, world, view);
+  drawHud(ctx, state, world, view);
+  state.player.x = REALMS.hell.portal.x;
+  state.player.y = REALMS.hell.portal.y;
+  interact();
+  check('hell-exit', state.realm === 'vale');
   const passed = results.every((r) => r.endsWith(':ok'));
   const element = document.getElementById('test-result');
   element.hidden = false;
